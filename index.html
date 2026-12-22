@@ -44,7 +44,7 @@ body:not(.embedded) #close{display:block}
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
 if(embedded)document.body.classList.add('embedded');
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null;
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
@@ -81,20 +81,20 @@ function whereText(c){
   return bits.join(', ');
 }
 function showCard(html){const el=$('#card');el.innerHTML=html+'<button id="cardx" aria-label="Close card">✕</button>';el.style.display='block';
-  $('#cardx').onclick=()=>{el.style.display='none';selected=null;drawRings()}}
+  $('#cardx').onclick=()=>{el.style.display='none';selected=null;drawRings();refreshPolygons()}}
 
 function selectCode(code,fly=true){
   const c=byCode[code];
   if(!c){showCard(`<h2>Not an assigned area code</h2><div class="big">${esc(code)}</div>
     <div class="note">No NANP area code ${esc(code)} is in service. A call showing it is spoofed or malformed.</div>`);return}
-  selected=c;drawRings();
+  selected=c;drawRings();refreshPolygons();
   const overlays=c.overlays&&c.overlays.length
     ?`<div class="note">Same area also served by:</div><div class="chips">${c.overlays.map(o=>`<button class="chip" data-code="${o}">${o}</button>`).join('')}</div>`:'';
   showCard(`<h2>Area code</h2><div class="big">${c.code}</div>
     <div class="where">📍 ${esc(whereText(c))}</div>
     ${c.city&&c.note?`<div class="note">Main city in dataset: ${esc(c.city)}</div>`:''}
     ${overlays}
-    <div class="caveat">Caller ID can be spoofed and numbers move with people — this is where the code was assigned, not proof of where a caller sits.</div>`);
+    <div class="caveat">Shaded region is approximate (drawn around the code's center point, not an official boundary). Caller ID can be spoofed and numbers move with people — this is where the code was assigned, not proof of where a caller sits.</div>`);
   document.querySelectorAll('#card .chip').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));
   $('#status').textContent=c.code+' · '+whereText(c);
   if(fly&&c.lat!=null)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:.55},1400);
@@ -124,6 +124,66 @@ function drawRings(){
   globe.ringsData(selected&&selected.lat!=null?[selected]:[])
     .ringLat('lat').ringLng('lng').ringColor(()=>t=>`rgba(34,211,238,${1-t})`)
     .ringMaxRadius(4).ringPropagationSpeed(2.2).ringRepeatPeriod(900);
+}
+
+// Shaded area-code regions (Andrew Dec 22: "instead of pin spots, code
+// shading"). We have centroids, not official NANP boundary polygons, so
+// each region is a Voronoi cell around its centroid - the set of points
+// closer to that code than any other - capped at 5 degrees so isolated
+// codes do not paint oceans. Approximate by construction; the card
+// caveat says so. Planar lat/lng clipping is fine at this scale.
+function buildCells(){
+  const pts=codes.filter(c=>c.lat!=null);
+  cells=pts.map(c=>{
+    let poly=[];
+    for(let i=0;i<24;i++){const a=i/24*2*Math.PI;
+      poly.push([c.lng+5*Math.cos(a),c.lat+5*Math.sin(a)])}
+    for(const o of pts){
+      if(o===c)continue;
+      const dx=o.lng-c.lng,dy=o.lat-c.lat;
+      if(dx*dx+dy*dy>144)continue;
+      const mx=(c.lng+o.lng)/2,my=(c.lat+o.lat)/2,out=[];
+      for(let i=0;i<poly.length;i++){
+        const A=poly[i],B=poly[(i+1)%poly.length];
+        const da=(A[0]-mx)*dx+(A[1]-my)*dy,db=(B[0]-mx)*dx+(B[1]-my)*dy;
+        if(da<=0)out.push(A);
+        if((da<0)!==(db<0)){const t=da/(da-db);
+          out.push([A[0]+(B[0]-A[0])*t,A[1]+(B[1]-A[1])*t])}
+      }
+      poly=out;if(poly.length<3)break;
+    }
+    if(poly.length<3)return null;
+    poly.push(poly[0]);
+    return{type:'Feature',properties:{kind:'cell',code:c.code},
+      geometry:{type:'Polygon',coordinates:[poly]}};
+  }).filter(Boolean);
+}
+const CELL_COLORS=['rgba(34,211,238,.15)','rgba(45,212,191,.15)',
+  'rgba(96,165,250,.16)','rgba(167,139,250,.15)','rgba(52,211,153,.14)'];
+function refreshPolygons(){
+  if(!globe)return;
+  const feats=polysOn?cells.concat(boundaries?boundaries.features:[]):[];
+  globe.polygonsData(feats)
+    .polygonCapColor(f=>f.properties.kind==='cell'
+      ?(selected&&selected.code===f.properties.code
+        ?'rgba(245,158,11,.48)'
+        :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length])
+      :'rgba(34,211,238,0.03)')
+    .polygonSideColor(()=>'rgba(34,211,238,0.05)')
+    .polygonStrokeColor(f=>f.properties.kind==='cell'
+      ?'rgba(165,243,252,0.38)':'rgba(255,255,255,0.5)')
+    .polygonAltitude(f=>f.properties.kind==='cell'?.003:.005)
+    .onPolygonClick(f=>{if(f.properties.kind==='cell')selectCode(f.properties.code)});
+}
+// Constant screen size (Andrew Dec 22 close-zoom screenshot: labels and
+// dots scaled WITH zoom into giants). Label/dot sizes are in globe
+// degrees, so scale them inversely with camera altitude.
+function applyZoomScale(){
+  if(!globe)return;
+  const alt=globe.pointOfView().altitude;
+  zoomK=Math.min(1.7,Math.max(.22,alt))/.7;
+  globe.labelSize(d=>d.size*zoomK)
+    .labelDotRadius(d=>(d.code?.12:.04)*zoomK);
 }
 
 // Labels follow zoom in tiers (Andrew Dec 22: mid-zoom showed state names
@@ -174,8 +234,8 @@ function refreshLabels(){
   }
   const sig=labels.map(l=>l.text).join('|');
   if(sig===labelSig)return;labelSig=sig;
-  globe.labelsData(labels).labelText('text').labelSize(d=>d.size)
-    .labelDotRadius(d=>d.code?.12:.04).labelColor(d=>d.color)
+  globe.labelsData(labels).labelText('text').labelSize(d=>d.size*zoomK)
+    .labelDotRadius(d=>(d.code?.12:.04)*zoomK).labelColor(d=>d.color)
     .labelResolution(2).labelAltitude(.012)
     .onLabelClick(d=>{if(d.code)selectCode(d.code)});
 }
@@ -243,16 +303,8 @@ async function init(){try{
     .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
     .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
     .showAtmosphere(true).atmosphereColor('#2f7fd0').atmosphereAltitude(.07)
-    .polygonsData(boundaries.features)
-    .polygonCapColor(()=>'rgba(34,211,238,0.05)')
-    .polygonSideColor(()=>'rgba(34,211,238,0.08)')
-    .polygonStrokeColor(()=>'rgba(165,243,252,0.55)')
-    .polygonAltitude(.004)
-    .pointsData(codes.filter(c=>c.lat!=null))
-    .pointLat('lat').pointLng('lng').pointColor(()=>'rgba(34,211,238,.85)')
-    .pointRadius(.22).pointAltitude(.01).pointResolution(6)
-    .onPointClick(c=>selectCode(c.code))
     .onGlobeClick(({lat,lng})=>tapGlobe(lat,lng));
+  buildCells();refreshPolygons();
   const c=globe.controls();
   c.autoRotate=false;c.enableRotate=true;c.enablePan=false;c.enableZoom=true;
   c.rotateSpeed=.55;c.zoomSpeed=.8;c.minDistance=112;c.maxDistance=430;
@@ -261,11 +313,12 @@ async function init(){try{
   globe.renderer().setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));
   globe.renderer().domElement.style.touchAction='none';
   c.addEventListener('change',()=>{const a=globe.pointOfView().altitude;
-    if(polysOn&&a>1.85){polysOn=false;globe.polygonsData([])}
-    else if(!polysOn&&a<1.7){polysOn=true;globe.polygonsData(boundaries.features)}
+    if(polysOn&&a>1.85){polysOn=false;refreshPolygons()}
+    else if(!polysOn&&a<1.7){polysOn=true;refreshPolygons()}
+    if(!zoomRaf)zoomRaf=requestAnimationFrame(()=>{zoomRaf=null;applyZoomScale()});
     scheduleLabels()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});
-  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);
+  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);applyZoomScale();
   progress(88,'Placing area codes…');refreshLabels();
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   progress(100,'Ready');

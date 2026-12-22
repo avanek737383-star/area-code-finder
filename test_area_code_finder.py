@@ -53,9 +53,14 @@ check("reports progress to launcher", "launcher-service-progress" in html)
 check("100 after frames", html.index("requestAnimationFrame") < html.index("progress(100"))
 # v1.0.1 lag: DPR cap, cheaper points, polygons culled zoomed out
 check("dpr cap 1.25", "Math.min(1.25" in html)
-check("polygon culling", "polygonsData([])" in html)
+check("polygon culling", "polysOn=false;refreshPolygons()" in html)
 # v1.0.2: label tiers by zoom (countries far, states mid, codes close)
 check("label tiers", "alt>0.7" in html and "function declutter" in html)
+# v1.0.3: constant screen-size labels; Voronoi shading replaces pin dots
+check("zoom-compensated labels", "function applyZoomScale" in html and "d.size*zoomK" in html)
+check("voronoi shading", "function buildCells" in html and "onPolygonClick" in html)
+check("no pin points", "pointsData" not in html)
+check("shading labeled approximate", "Shaded region is approximate" in html)
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:
