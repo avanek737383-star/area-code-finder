@@ -28,6 +28,8 @@ body:not(.embedded) #close{display:block}
 .near{display:flex;justify-content:space-between;width:100%;background:var(--chip);border:0;color:var(--text);border-radius:12px;padding:9px 12px;margin-top:6px;font-size:14px;text-align:left}
 #loading{position:fixed;inset:0;z-index:10;background:#050b16;color:#eef6ff;display:grid;place-items:center;text-align:center}
 #loading .pct{font-size:56px;font-weight:900}
+#loadtrack{width:min(300px,76vw);height:10px;border-radius:999px;background:rgba(125,211,252,.25);overflow:hidden;margin:14px auto 10px}
+#loadfill{height:100%;width:0%;border-radius:999px;background:#22d3ee}
 </style></head><body>
 <div id="globe"></div>
 <div class="bar"><h1>☎️ Area Code Finder</h1><div class="sub" id="status">Loading area codes…</div>
@@ -37,17 +39,18 @@ body:not(.embedded) #close{display:block}
 <button id="close" title="Back to Service Launcher" aria-label="Close">✕</button>
 <div id="card"></div>
 <div id="hint">Drag to spin · pinch to zoom · tap anywhere</div>
-<div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="stage">Loading globe…</div></div></div>
+<div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="loadtrack"><div id="loadfill"></div></div><div id="stage">Loading globe…</div></div></div>
 <script>
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
 if(embedded)document.body.classList.add('embedded');
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true;
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
 
-function progress(p,t){$('#pct').textContent=p+'%';if(t)$('#stage').textContent=t}
+function progress(p,t){$('#pct').textContent=p+'%';$('#loadfill').style.width=p+'%';if(t)$('#stage').textContent=t;
+  if(embedded&&p<100)parent.postMessage({type:'launcher-service-progress',service:'area-code-finder',pct:p,label:t||''},'*')}
 function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function angDist(a,b,c,d){const r=Math.PI/180;let x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*Math.asin(Math.min(1,Math.sqrt(x)))/r}
@@ -129,7 +132,7 @@ function refreshLabels(){
   const pov=globe.pointOfView(),alt=pov.altitude;
   let labels=[];
   if(alt>1.55){
-    labels=countries.filter(c=>c.rank<=3).map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)'}));
+    labels=countries.filter(c=>c.rank<=(alt>2.2?2:3)).map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)'}));
   }else{
     const radius=alt>1.0?38:alt>.65?24:15;
     labels=labelGroups.filter(g=>angDist(pov.lat,pov.lng,g.lat,g.lng)<radius)
@@ -140,6 +143,8 @@ function refreshLabels(){
         labels.push({text:p.name,lat:p.lat,lng:p.lng,size:.72,color:'rgba(255,255,255,.85)'});
     }
   }
+  const sig=labels.map(l=>l.text).join('|');
+  if(sig===labelSig)return;labelSig=sig;
   globe.labelsData(labels).labelText('text').labelSize(d=>d.size)
     .labelDotRadius(d=>d.code?.12:.04).labelColor(d=>d.color)
     .labelResolution(2).labelAltitude(.012)
@@ -216,7 +221,7 @@ async function init(){try{
     .polygonAltitude(.004)
     .pointsData(codes.filter(c=>c.lat!=null))
     .pointLat('lat').pointLng('lng').pointColor(()=>'rgba(34,211,238,.85)')
-    .pointRadius(.22).pointAltitude(.01).pointResolution(10)
+    .pointRadius(.22).pointAltitude(.01).pointResolution(6)
     .onPointClick(c=>selectCode(c.code))
     .onGlobeClick(({lat,lng})=>tapGlobe(lat,lng));
   const c=globe.controls();
@@ -224,15 +229,19 @@ async function init(){try{
   c.rotateSpeed=.55;c.zoomSpeed=.8;c.minDistance=112;c.maxDistance=430;
   if(window.THREE&&THREE.TOUCH){c.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN}}
   if(window.THREE&&THREE.MOUSE){c.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE}}
-  globe.renderer().setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));
+  globe.renderer().setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));
   globe.renderer().domElement.style.touchAction='none';
-  c.addEventListener('change',scheduleLabels);
+  c.addEventListener('change',()=>{const a=globe.pointOfView().altitude;
+    if(polysOn&&a>1.85){polysOn=false;globe.polygonsData([])}
+    else if(!polysOn&&a<1.7){polysOn=true;globe.polygonsData(boundaries.features)}
+    scheduleLabels()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});
   globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);
   progress(88,'Placing area codes…');refreshLabels();
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   progress(100,'Ready');
-  setTimeout(()=>{$('#loading').style.display='none';
-    if(embedded)parent.postMessage({type:'launcher-service-ready',service:'area-code-finder',ready:'globe'},'*')},700);
+  if(embedded)parent.postMessage({type:'launcher-service-ready',service:'area-code-finder',ready:'globe'},'*');
+  setTimeout(()=>{$('#loading').style.display='none'},350);
 }catch(e){$('#stage').textContent='Could not load: '+e.message+' — check connection and reload.'}}
 init();
 </script></body></html>

@@ -46,6 +46,14 @@ check("search parser present", "function parseQuery" in html)
 check("spoofing caveat present", "spoofed" in html)
 check("launcher ready signal", "launcher-service-ready" in html)
 check("no auto-rotate", "c.autoRotate=false" in html)
+# v1.0.1: loading bar fill + % from same value; real stages reported to
+# launcher overlay; 100% only after rendered frames (Andrew Dec 22)
+check("loading bar synced", "loadfill" in html and "$('#loadfill').style.width=p+'%'" in html)
+check("reports progress to launcher", "launcher-service-progress" in html)
+check("100 after frames", html.index("requestAnimationFrame") < html.index("progress(100"))
+# v1.0.1 lag: DPR cap, cheaper points, polygons culled zoomed out
+check("dpr cap 1.25", "Math.min(1.25" in html)
+check("polygon culling", "polygonsData([])" in html)
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:
