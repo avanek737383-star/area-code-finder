@@ -44,7 +44,7 @@ body:not(.embedded) #close{display:block}
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
 if(embedded)document.body.classList.add('embedded');
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null,codeBounds=null,regionSrc={};
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
@@ -94,10 +94,16 @@ function selectCode(code,fly=true){
     <div class="where">📍 ${esc(whereText(c))}</div>
     ${c.city&&c.note?`<div class="note">Main city in dataset: ${esc(c.city)}</div>`:''}
     ${overlays}
-    <div class="caveat">Shaded region is approximate (drawn around the code's center point, not an official boundary). Caller ID can be spoofed and numbers move with people — this is where the code was assigned, not proof of where a caller sits.</div>`);
+    <div class="caveat">${regionNote(c.code)} Caller ID can be spoofed and numbers move with people — this is where the code was assigned, not proof of where a caller sits.</div>`);
   document.querySelectorAll('#card .chip').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));
   $('#status').textContent=c.code+' · '+whereText(c);
   if(fly&&c.lat!=null)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:.55},1400);
+}
+function regionNote(code){
+  const r=regionSrc[code];
+  if(r&&r.src==='real')return 'Shaded region is the code\'s real boundary from a public-domain NANP dataset (UCLA Geoportal 2015, ~2007-era geometry, simplified for the phone) — newer splits may differ slightly.';
+  if(r&&r.src==='overlay')return code+' is an overlay code — it shares the shaded region with '+r.shared+'. Boundary from a public-domain NANP dataset (~2007-era geometry, simplified for the phone).';
+  return 'Shaded region is approximate (drawn around the code\'s center point, not an official boundary).';
 }
 function selectCountry(cc,name){
   const c=countries.find(x=>x.name===name);
@@ -127,14 +133,25 @@ function drawRings(){
 }
 
 // Shaded area-code regions (Andrew Dec 22: "instead of pin spots, code
-// shading"). We have centroids, not official NANP boundary polygons, so
-// each region is a Voronoi cell around its centroid - the set of points
-// closer to that code than any other - capped at 5 degrees so isolated
-// codes do not paint oceans. Approximate by construction; the card
-// caveat says so. Planar lat/lng clipping is fine at this scale.
+// shading"; then "search there's gotta be something out there" and
+// "snag what we can before it goes offline"). v1.1.0 bundles real NANP
+// boundary polygons: public-domain UCLA Geoportal dataset (2015,
+// ~2007-era geometry) via 1ec5/nanp-boundaries, simplified to ~45k
+// points by tools/build_code_boundaries.py. 335 codes have their own
+// polygon; 118 newer overlay codes share their parent territory's
+// feature; 721 (Sint Maarten) has neither, so it keeps the Voronoi
+// approximation and the card labels it approximate. One feature per
+// territory so overlay duplicates never stack translucent polygons.
 function buildCells(){
+  cells=codeBounds?codeBounds.features:[];
+  regionSrc={};
+  for(const f of cells)for(const code of f.properties.codes)
+    regionSrc[code]={src:code===f.properties.code?'real':'overlay',
+      shared:f.properties.code};
+  const covered=new Set(Object.keys(regionSrc));
   const pts=codes.filter(c=>c.lat!=null);
-  cells=pts.map(c=>{
+  for(const c of pts){
+    if(covered.has(c.code))continue;
     let poly=[];
     for(let i=0;i<24;i++){const a=i/24*2*Math.PI;
       poly.push([c.lng+5*Math.cos(a),c.lat+5*Math.sin(a)])}
@@ -152,11 +169,13 @@ function buildCells(){
       }
       poly=out;if(poly.length<3)break;
     }
-    if(poly.length<3)return null;
+    if(poly.length<3)continue;
     poly.push(poly[0]);
-    return{type:'Feature',properties:{kind:'cell',code:c.code},
-      geometry:{type:'Polygon',coordinates:[poly]}};
-  }).filter(Boolean);
+    regionSrc[c.code]={src:'approx'};
+    cells.push({type:'Feature',
+      properties:{kind:'cell',code:c.code,codes:[c.code],src:'approx'},
+      geometry:{type:'Polygon',coordinates:[poly]}});
+  }
 }
 const CELL_COLORS=['rgba(34,211,238,.15)','rgba(45,212,191,.15)',
   'rgba(96,165,250,.16)','rgba(167,139,250,.15)','rgba(52,211,153,.14)'];
@@ -165,7 +184,7 @@ function refreshPolygons(){
   const feats=polysOn?cells.concat(boundaries?boundaries.features:[]):[];
   globe.polygonsData(feats)
     .polygonCapColor(f=>f.properties.kind==='cell'
-      ?(selected&&selected.code===f.properties.code
+      ?(selected&&f.properties.codes.includes(selected.code)
         ?'rgba(245,158,11,.48)'
         :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length])
       :'rgba(34,211,238,0.03)')
@@ -284,11 +303,12 @@ async function init(){try{
   progress(30,'Loading globe renderer…');
   await load('https://unpkg.com/globe.gl@2.32.2/dist/globe.gl.min.js');
   progress(48,'Loading area codes…');
-  const [cd,bd,ct]=await Promise.all([
+  const [cd,bd,ct,cb]=await Promise.all([
     fetch('/data/area-codes.json').then(r=>r.json()),
     fetch('/data/boundaries.json').then(r=>r.json()),
-    fetch('/data/countries.json').then(r=>r.json())]);
-  codes=cd.codes;boundaries=bd;countries=ct;
+    fetch('/data/countries.json').then(r=>r.json()),
+    fetch('/data/code-boundaries.json').then(r=>r.json())]);
+  codes=cd.codes;boundaries=bd;countries=ct;codeBounds=cb;
   byCode=Object.fromEntries(codes.map(c=>[c.code,c]));
   // Group codes sharing a centroid (overlays) into one label: 212/646/917.
   const groups={};
@@ -296,7 +316,7 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · US / Canada / Caribbean';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions';
   progress(68,'Building Earth…');
   globe=Globe()($('#globe'))
     .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')

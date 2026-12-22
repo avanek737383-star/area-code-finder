@@ -13,7 +13,12 @@ if I'm like yo this scam call center dashboard # where is it?"*
   it and shows the region, main city, and overlay codes. Toll-free and
   non-geographic codes say so instead of pretending to be a place.
   International `+` numbers resolve to country level for ~55 calling codes.
-- Tap anywhere for the nearest area codes; tap a dot or label for details.
+- Shaded regions are real area-code boundaries (public-domain UCLA
+  Geoportal NANP dataset, 2015, ~2007-era geometry, simplified to
+  ~45k points / 0.8 MB gzipped by `tools/build_code_boundaries.py`):
+  335 codes have their own polygon, 118 overlay codes share their
+  parent territory, 721 (Sint Maarten) keeps a labeled approximation.
+- Tap anywhere for the nearest area codes; tap a region or label for details.
 - Every card carries the honest caveat: caller ID can be spoofed and
   numbers move — this is where a code was assigned, not proof of a caller.
 

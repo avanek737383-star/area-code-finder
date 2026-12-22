@@ -9,6 +9,7 @@ Data is bundled (data/*.json, built by tools/build_data.py) so the service
 has no runtime network dependency. NUC serves page + data; rendering is
 phone-side WebGL via globe.gl, same stack as Weather Globe.
 """
+import gzip
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -36,6 +37,8 @@ STATIC = {
     "/data/area-codes.json": ("data/area-codes.json", "application/json"),
     "/data/boundaries.json": ("data/boundaries.json", "application/json"),
     "/data/countries.json": ("data/countries.json", "application/json"),
+    "/data/code-boundaries.json": ("data/code-boundaries.json",
+                                   "application/json"),
 }
 
 
@@ -48,13 +51,27 @@ class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    _gz_cache = {}
+
     def send_data(self, code, ctype, data):
         if isinstance(data, str):
             data = data.encode()
+        # v1.1.0: code-boundaries.json is ~0.8 MB of polygon coordinates;
+        # gzip cuts the phone's download to roughly a third.
+        gz = ("gzip" in self.headers.get("Accept-Encoding", "")
+              and len(data) > 4096)
+        if gz:
+            key = hash(data)
+            if key not in self._gz_cache:
+                self._gz_cache.clear()
+                self._gz_cache[key] = gzip.compress(data, 6)
+            data = self._gz_cache[key]
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", len(data))
         self.send_header("Cache-Control", "no-cache")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
         self.wfile.write(data)
 

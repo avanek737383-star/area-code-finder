@@ -61,6 +61,25 @@ check("zoom-compensated labels", "function applyZoomScale" in html and "d.size*z
 check("voronoi shading", "function buildCells" in html and "onPolygonClick" in html)
 check("no pin points", "pointsData" not in html)
 check("shading labeled approximate", "Shaded region is approximate" in html)
+# v1.1.0: real public-domain NANP boundaries bundled; overlay codes share
+# parent territory; only 721 falls back to Voronoi approximation
+cb = json.load(open(os.path.join(BASE, "data/code-boundaries.json")))
+check("335 real boundary territories", len(cb["features"]) == 335)
+check("coverage counts", cb["coverage"] == {"mapped": 454, "real": 335,
+      "overlay": 118, "fallback": ["721"]})
+covered = {code for f in cb["features"] for code in f["properties"]["codes"]}
+check("453 of 454 codes covered by real shapes", len(covered) == 453
+      and "721" not in covered)
+check("363 overlays 516 territory", any(
+      f["properties"]["code"] == "516" and "363" in f["properties"]["codes"]
+      for f in cb["features"]))
+check("616 has own polygon", any(f["properties"]["code"] == "616"
+      for f in cb["features"]))
+check("boundaries file phone-sized (<1MB)",
+      os.path.getsize(os.path.join(BASE, "data/code-boundaries.json")) < 1_000_000)
+check("real boundary caveat", "real boundary from a public-domain" in html)
+check("overlay caveat", "is an overlay code" in html)
+check("fetches code boundaries", "/data/code-boundaries.json" in html)
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:
@@ -91,6 +110,15 @@ try:
         with urllib.request.urlopen(
                 "http://127.0.0.1:8135/data/area-codes.json", timeout=2) as r:
             check("data serves", json.load(r)["count"] == 486)
+        req = urllib.request.Request(
+            "http://127.0.0.1:8135/data/code-boundaries.json",
+            headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req, timeout=2) as r:
+            import gzip as _gz
+            body = _gz.decompress(r.read())
+            check("code boundaries serve gzipped",
+                  r.headers.get("Content-Encoding") == "gzip"
+                  and len(json.loads(body)["features"]) == 335)
 finally:
     proc.terminate()
 
