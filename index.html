@@ -1,0 +1,238 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Area Code Finder</title><meta name="theme-color" content="#050b16">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
+<style>
+:root{--panel:rgba(4,17,34,.88);--panel2:rgba(5,18,35,.85);--text:#eef6ff;--muted:#7dd3fc;--border:rgba(56,189,248,.55);--accent:#0891b2;--chip:rgba(255,255,255,.09)}
+@media(prefers-color-scheme:light){:root{--panel:rgba(255,255,255,.92);--panel2:rgba(255,255,255,.88);--text:#0b2239;--muted:#0369a1;--border:rgba(2,132,199,.5);--accent:#0284c7;--chip:rgba(2,132,199,.12)}}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050b16;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#globe{position:fixed;inset:0}#globe canvas{touch-action:none!important;display:block}
+.bar{position:fixed;left:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:min(430px,calc(100vw - 110px));background:var(--panel);border:1px solid var(--border);border-left:4px solid #22d3ee;border-radius:14px;padding:6px 12px 8px;backdrop-filter:blur(10px)}
+h1{font-size:18px;margin:0;white-space:nowrap}.sub{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:1px}
+#searchwrap{margin-top:7px;position:relative}
+#q{width:100%;font-size:16px;padding:10px 12px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);color:var(--text);outline:none}
+#q::placeholder{color:var(--muted)}
+#suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:none;max-height:46vh;overflow-y:auto}
+#suggest button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--chip);color:var(--text);padding:10px 12px;font-size:14px}
+#suggest button b{font-size:15px}#suggest .where{color:var(--muted);text-align:right}
+#close{position:fixed;right:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:17px;display:none}
+body:not(.embedded) #close{display:block}
+#hint{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;white-space:nowrap;max-width:calc(100vw - 20px);overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(10px)}
+#card{position:fixed;z-index:7;left:12px;right:12px;bottom:calc(58px + env(safe-area-inset-bottom));max-width:430px;margin:auto;background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:12px 16px 14px;backdrop-filter:blur(14px);display:none}
+#card h2{margin:0;font-size:17px;padding-right:34px}#card .big{font-size:38px;font-weight:900;line-height:1.1;letter-spacing:.5px}
+#card .where{font-size:15px;font-weight:700}#card .note{color:var(--muted);font-size:13px;margin-top:3px}
+#card .caveat{font-size:11.5px;opacity:.75;margin-top:8px}
+#cardx{position:absolute;right:10px;top:10px;width:32px;height:32px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.chip{border:1px solid var(--border);background:var(--chip);color:var(--text);border-radius:999px;padding:6px 11px;font-weight:800;font-size:13px}
+.near{display:flex;justify-content:space-between;width:100%;background:var(--chip);border:0;color:var(--text);border-radius:12px;padding:9px 12px;margin-top:6px;font-size:14px;text-align:left}
+#loading{position:fixed;inset:0;z-index:10;background:#050b16;color:#eef6ff;display:grid;place-items:center;text-align:center}
+#loading .pct{font-size:56px;font-weight:900}
+</style></head><body>
+<div id="globe"></div>
+<div class="bar"><h1>☎️ Area Code Finder</h1><div class="sub" id="status">Loading area codes…</div>
+<div id="searchwrap"><input id="q" type="search" inputmode="search" autocomplete="off"
+ placeholder="Paste a number, area code, city, or state…">
+<div id="suggest"></div></div></div>
+<button id="close" title="Back to Service Launcher" aria-label="Close">✕</button>
+<div id="card"></div>
+<div id="hint">Drag to spin · pinch to zoom · tap anywhere</div>
+<div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="stage">Loading globe…</div></div></div>
+<script>
+const $=s=>document.querySelector(s), embedded=window.parent!==window;
+if(embedded)document.body.classList.add('embedded');
+$('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null;
+
+// Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
+const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
+
+function progress(p,t){$('#pct').textContent=p+'%';if(t)$('#stage').textContent=t}
+function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function angDist(a,b,c,d){const r=Math.PI/180;let x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*Math.asin(Math.min(1,Math.sqrt(x)))/r}
+
+// Parse whatever Andrew pastes: full number, bare code, +country, or text.
+function parseQuery(raw){
+  const q=String(raw||'').trim();if(!q)return null;
+  if(q.startsWith('+')){
+    const d=q.replace(/\D/g,'');
+    if(d.startsWith('1'))return d.length>=4?{kind:'code',code:d.slice(1,4)}:{kind:'text',text:q};
+    for(const [cc,name] of [...CALLING].sort((a,b)=>b[0].length-a[0].length))
+      if(d.startsWith(cc))return{kind:'country',cc,name};
+    return{kind:'unknown-country',text:q};
+  }
+  const digits=q.replace(/\D/g,'');
+  const digitish=digits.length>=3&&digits.length>=q.replace(/[\s().-]/g,'').length-1;
+  if(digitish){
+    let d=digits;if(d.length===11&&d.startsWith('1'))d=d.slice(1);
+    if(d.length>=3)return{kind:'code',code:d.slice(0,3),full:d};
+  }
+  return{kind:'text',text:q};
+}
+
+function whereText(c){
+  if(c.type==='toll-free')return 'Toll-free — no fixed location';
+  if(c.type==='non-geographic')return 'Non-geographic service code — no fixed location';
+  const bits=[c.note||c.city,c.regionName,c.country].filter(Boolean);
+  return bits.join(', ');
+}
+function showCard(html){const el=$('#card');el.innerHTML=html+'<button id="cardx" aria-label="Close card">✕</button>';el.style.display='block';
+  $('#cardx').onclick=()=>{el.style.display='none';selected=null;drawRings()}}
+
+function selectCode(code,fly=true){
+  const c=byCode[code];
+  if(!c){showCard(`<h2>Not an assigned area code</h2><div class="big">${esc(code)}</div>
+    <div class="note">No NANP area code ${esc(code)} is in service. A call showing it is spoofed or malformed.</div>`);return}
+  selected=c;drawRings();
+  const overlays=c.overlays&&c.overlays.length
+    ?`<div class="note">Same area also served by:</div><div class="chips">${c.overlays.map(o=>`<button class="chip" data-code="${o}">${o}</button>`).join('')}</div>`:'';
+  showCard(`<h2>Area code</h2><div class="big">${c.code}</div>
+    <div class="where">📍 ${esc(whereText(c))}</div>
+    ${c.city&&c.note?`<div class="note">Main city in dataset: ${esc(c.city)}</div>`:''}
+    ${overlays}
+    <div class="caveat">Caller ID can be spoofed and numbers move with people — this is where the code was assigned, not proof of where a caller sits.</div>`);
+  document.querySelectorAll('#card .chip').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));
+  $('#status').textContent=c.code+' · '+whereText(c);
+  if(fly&&c.lat!=null)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:.55},1400);
+}
+function selectCountry(cc,name){
+  const c=countries.find(x=>x.name===name);
+  showCard(`<h2>Country calling code</h2><div class="big">+${esc(cc)}</div>
+    <div class="where">📍 ${esc(name)}</div>
+    <div class="note">Outside the North American plan — country-level only, no area-code breakdown here yet.</div>
+    <div class="caveat">Caller ID can be spoofed; treat as a hint, not proof.</div>`);
+  $('#status').textContent='+'+cc+' · '+name;
+  if(c)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:1.1},1400);
+}
+function nearest(lat,lng,n=5){
+  return codes.filter(c=>c.lat!=null)
+    .map(c=>({c,d:angDist(lat,lng,c.lat,c.lng)}))
+    .sort((a,b)=>a.d-b.d).slice(0,n);
+}
+function tapGlobe(lat,lng){
+  const near=nearest(lat,lng);
+  showCard(`<h2>Nearest area codes</h2><div class="note">${lat.toFixed(2)}°, ${lng.toFixed(2)}° — tap one to fly there</div>`+
+    near.map(({c,d})=>`<button class="near" data-code="${c.code}"><span><b>${c.code}</b> · ${esc(c.note||c.city||'')}</span><span>${esc(c.region||c.country||'')}</span></button>`).join(''));
+  document.querySelectorAll('#card .near').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));
+}
+function drawRings(){
+  if(!globe)return;
+  globe.ringsData(selected&&selected.lat!=null?[selected]:[])
+    .ringLat('lat').ringLng('lng').ringColor(()=>t=>`rgba(34,211,238,${1-t})`)
+    .ringMaxRadius(4).ringPropagationSpeed(2.2).ringRepeatPeriod(900);
+}
+
+// Labels follow zoom: countries from far, state/province + area codes up close.
+function refreshLabels(){
+  if(!globe)return;
+  const pov=globe.pointOfView(),alt=pov.altitude;
+  let labels=[];
+  if(alt>1.55){
+    labels=countries.filter(c=>c.rank<=3).map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)'}));
+  }else{
+    const radius=alt>1.0?38:alt>.65?24:15;
+    labels=labelGroups.filter(g=>angDist(pov.lat,pov.lng,g.lat,g.lng)<radius)
+      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.5,color:'#a5f3fc',code:g.codes[0]}));
+    if(alt<=1.05&&boundaries)for(const f of boundaries.features){
+      const p=f.properties;
+      if(angDist(pov.lat,pov.lng,p.lat,p.lng)<radius)
+        labels.push({text:p.name,lat:p.lat,lng:p.lng,size:.72,color:'rgba(255,255,255,.85)'});
+    }
+  }
+  globe.labelsData(labels).labelText('text').labelSize(d=>d.size)
+    .labelDotRadius(d=>d.code?.12:.04).labelColor(d=>d.color)
+    .labelResolution(2).labelAltitude(.012)
+    .onLabelClick(d=>{if(d.code)selectCode(d.code)});
+}
+function scheduleLabels(){clearTimeout(labelTimer);labelTimer=setTimeout(refreshLabels,250)}
+
+function suggestions(q){
+  const box=$('#suggest'),parsed=parseQuery(q);
+  if(!q.trim()){box.style.display='none';return}
+  let items=[];
+  if(parsed&&parsed.kind==='code'&&byCode[parsed.code])items=[byCode[parsed.code]];
+  else{
+    const t=q.trim().toLowerCase();
+    items=codes.filter(c=>c.code.startsWith(t)||
+      (c.city||'').toLowerCase().includes(t)||
+      (c.regionName||'').toLowerCase().includes(t)||
+      (c.note||'').toLowerCase().includes(t)).slice(0,8);
+  }
+  if(!items.length){box.style.display='none';return}
+  box.innerHTML=items.map(c=>`<button data-code="${c.code}"><b>${c.code}</b><span class="where">${esc(whereText(c))}</span></button>`).join('');
+  box.style.display='block';
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    box.style.display='none';$('#q').value=b.dataset.code;selectCode(b.dataset.code)});
+}
+function runSearch(){
+  const q=$('#q').value,parsed=parseQuery(q);
+  $('#suggest').style.display='none';
+  if(!parsed)return;
+  if(parsed.kind==='code')selectCode(parsed.code);
+  else if(parsed.kind==='country')selectCountry(parsed.cc,parsed.name);
+  else if(parsed.kind==='unknown-country')
+    showCard(`<h2>Unknown country code</h2><div class="note">“${esc(parsed.text)}” doesn't match a calling code I know yet. Try a North American number or a city/state name.</div>`);
+  else{
+    const t=parsed.text.toLowerCase();
+    const hit=codes.find(c=>(c.city||'').toLowerCase()===t)||
+      codes.find(c=>(c.city||'').toLowerCase().includes(t)||(c.regionName||'').toLowerCase().includes(t));
+    if(hit)selectCode(hit.code);
+    else showCard(`<h2>No match</h2><div class="note">Nothing for “${esc(parsed.text)}”. Try an area code, a full number, or a city/state.</div>`);
+  }
+}
+$('#q').addEventListener('input',e=>suggestions(e.target.value));
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch();e.target.blur()}});
+
+async function init(){try{
+  progress(12,'Loading globe renderer…');
+  await load('https://unpkg.com/three@0.160.0/build/three.min.js');
+  progress(30,'Loading globe renderer…');
+  await load('https://unpkg.com/globe.gl@2.32.2/dist/globe.gl.min.js');
+  progress(48,'Loading area codes…');
+  const [cd,bd,ct]=await Promise.all([
+    fetch('/data/area-codes.json').then(r=>r.json()),
+    fetch('/data/boundaries.json').then(r=>r.json()),
+    fetch('/data/countries.json').then(r=>r.json())]);
+  codes=cd.codes;boundaries=bd;countries=ct;
+  byCode=Object.fromEntries(codes.map(c=>[c.code,c]));
+  // Group codes sharing a centroid (overlays) into one label: 212/646/917.
+  const groups={};
+  for(const c of codes){if(c.lat==null)continue;
+    const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
+    (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
+  labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · US / Canada / Caribbean';
+  progress(68,'Building Earth…');
+  globe=Globe()($('#globe'))
+    .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+    .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+    .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+    .showAtmosphere(true).atmosphereColor('#2f7fd0').atmosphereAltitude(.07)
+    .polygonsData(boundaries.features)
+    .polygonCapColor(()=>'rgba(34,211,238,0.05)')
+    .polygonSideColor(()=>'rgba(34,211,238,0.08)')
+    .polygonStrokeColor(()=>'rgba(165,243,252,0.55)')
+    .polygonAltitude(.004)
+    .pointsData(codes.filter(c=>c.lat!=null))
+    .pointLat('lat').pointLng('lng').pointColor(()=>'rgba(34,211,238,.85)')
+    .pointRadius(.22).pointAltitude(.01).pointResolution(10)
+    .onPointClick(c=>selectCode(c.code))
+    .onGlobeClick(({lat,lng})=>tapGlobe(lat,lng));
+  const c=globe.controls();
+  c.autoRotate=false;c.enableRotate=true;c.enablePan=false;c.enableZoom=true;
+  c.rotateSpeed=.55;c.zoomSpeed=.8;c.minDistance=112;c.maxDistance=430;
+  if(window.THREE&&THREE.TOUCH){c.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN}}
+  if(window.THREE&&THREE.MOUSE){c.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE}}
+  globe.renderer().setPixelRatio(Math.min(1.5,window.devicePixelRatio||1));
+  globe.renderer().domElement.style.touchAction='none';
+  c.addEventListener('change',scheduleLabels);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});
+  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);
+  progress(88,'Placing area codes…');refreshLabels();
+  progress(100,'Ready');
+  setTimeout(()=>{$('#loading').style.display='none';
+    if(embedded)parent.postMessage({type:'launcher-service-ready',service:'area-code-finder',ready:'globe'},'*')},700);
+}catch(e){$('#stage').textContent='Could not load: '+e.message+' — check connection and reload.'}}
+init();
+</script></body></html>

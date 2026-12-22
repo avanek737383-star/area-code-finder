@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Area Code Finder tests: data integrity + server endpoints. No network."""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+
+BASE = os.path.dirname(os.path.abspath(__file__))
+fails = []
+
+
+def check(name, cond):
+    print(("PASS " if cond else "FAIL ") + name)
+    if not cond:
+        fails.append(name)
+
+
+data = json.load(open(os.path.join(BASE, "data/area-codes.json")))
+codes = {c["code"]: c for c in data["codes"]}
+check("486 codes loaded", len(codes) == 486)
+check("454 geographic mapped", sum(1 for c in codes.values() if c["lat"]) == 454)
+c516 = codes["516"]
+check("516 is NY / Long Island", c516["region"] == "NY" and "Long Island" in c516["note"])
+check("616 is Grand Rapids MI", codes["616"]["city"] == "Grand Rapids"
+      and codes["616"]["region"] == "MI")
+check("416 is Toronto ON", codes["416"]["city"] == "Toronto"
+      and codes["416"]["region"] == "ON")
+check("800 toll-free, no location", codes["800"]["type"] == "toll-free"
+      and codes["800"]["lat"] is None)
+check("overlays present (212)", "646" in codes["212"]["overlays"])
+check("Caribbean present (876 JM)", codes["876"]["country"] == "JM")
+check("all mapped coords sane", all(-90 <= c["lat"] <= 90 and -180 <= c["lng"] <= 180
+                                    for c in codes.values() if c["lat"]))
+
+boundaries = json.load(open(os.path.join(BASE, "data/boundaries.json")))
+check("96 NA state/province boundaries", len(boundaries["features"]) == 96)
+names = {f["properties"]["name"] for f in boundaries["features"]}
+check("Michigan + Ontario + Jalisco boundaries",
+      {"Michigan", "Ontario", "Jalisco"} <= names)
+
+html = open(os.path.join(BASE, "index.html")).read()
+check("search parser present", "function parseQuery" in html)
+check("spoofing caveat present", "spoofed" in html)
+check("launcher ready signal", "launcher-service-ready" in html)
+check("no auto-rotate", "c.autoRotate=false" in html)
+# Extract inline JS and syntax-check it with node when available.
+js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
+with open("/tmp/acf-check.js", "w") as f:
+    f.write(js)
+node = subprocess.run(["node", "--check", "/tmp/acf-check.js"],
+                      capture_output=True, text=True)
+check("inline JS parses (node --check)", node.returncode == 0)
+if node.returncode:
+    print(node.stderr[:500])
+
+# Server smoke test on its real port if free; otherwise import-only.
+proc = subprocess.Popen([sys.executable, os.path.join(BASE, "server.py")],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+try:
+    ok = False
+    for _ in range(30):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8135/healthz", timeout=2) as r:
+                health = json.load(r)
+            ok = health["ok"] and health["service"] == "area-code-finder"
+            break
+        except Exception:
+            time.sleep(0.2)
+    check("healthz answers", ok)
+    if ok:
+        with urllib.request.urlopen("http://127.0.0.1:8135/", timeout=2) as r:
+            check("index serves", b"Area Code Finder" in r.read())
+        with urllib.request.urlopen(
+                "http://127.0.0.1:8135/data/area-codes.json", timeout=2) as r:
+            check("data serves", json.load(r)["count"] == 486)
+finally:
+    proc.terminate()
+
+print(f"\n{len(fails)} failure(s)")
+sys.exit(1 if fails else 0)

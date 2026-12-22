@@ -1,0 +1,27 @@
+# Area Code Finder
+
+3D globe of North American area codes for Andrew's Service Launcher.
+Andrew's idea (Dec 22, 2026): *"we've made a lot of persistent globes…
+What if new dedicated service Area Code Finder… pan and zoom to view
+countries and states and provinces with their applicable area codes…
+if I'm like yo this scam call center dashboard # where is it?"*
+
+- Drag to spin, pinch to zoom. Country labels from far out; state/province
+  boundaries (US / Canada / Mexico) and area-code labels as you zoom in.
+  Overlay codes sharing a centroid label together (212/646/917).
+- **Paste a phone number, area code, city, or state** — the globe flies to
+  it and shows the region, main city, and overlay codes. Toll-free and
+  non-geographic codes say so instead of pretending to be a place.
+  International `+` numbers resolve to country level for ~55 calling codes.
+- Tap anywhere for the nearest area codes; tap a dot or label for details.
+- Every card carries the honest caveat: caller ID can be spoofed and
+  numbers move — this is where a code was assigned, not proof of a caller.
+
+Same globe stack as Weather Globe (globe.gl + three.js, phone-side WebGL,
+DPR capped, no auto-rotate). Data is bundled, no runtime network dependency:
+486 NANP codes (454 geographic mapped) from BlueRival/areacodes (MIT),
+built from NANPA + CNAC + GeoNames (CC BY 4.0); boundaries from Andrew's
+Earth & Mars Globe data. Regenerate with `tools/build_data.py`.
+
+Persistent OpenRC service on the NUC, internal 8135,
+Tailscale Serve HTTPS 8501 tailnet-only. Service Launcher card #41.
