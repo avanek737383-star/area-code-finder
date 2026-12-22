@@ -126,21 +126,50 @@ function drawRings(){
     .ringMaxRadius(4).ringPropagationSpeed(2.2).ringRepeatPeriod(900);
 }
 
-// Labels follow zoom: countries from far, state/province + area codes up close.
+// Labels follow zoom in tiers (Andrew Dec 22: mid-zoom showed state names
+// AND every area code in one unreadable pile, and that density was also
+// the swipe lag). Far: countries only. Mid: state/province names only.
+// Close: area codes, state names shrunk. Greedy declutter keeps labels
+// a minimum angular distance apart, nearest-to-center first.
+function declutter(items,minSep){
+  const kept=[];
+  for(const it of items)
+    if(kept.every(k=>angDist(it.lat,it.lng,k.lat,k.lng)>=minSep))kept.push(it);
+  return kept;
+}
 function refreshLabels(){
   if(!globe)return;
   const pov=globe.pointOfView(),alt=pov.altitude;
   let labels=[];
   if(alt>1.55){
-    labels=countries.filter(c=>c.rank<=(alt>2.2?2:3)).map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)'}));
+    labels=countries.filter(c=>c.rank<=(alt>2.2?2:3))
+      .map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)',
+        d:angDist(pov.lat,pov.lng,c.lat,c.lng)}))
+      .sort((a,b)=>a.d-b.d);
+    labels=declutter(labels,7);
+  }else if(alt>0.7){
+    const radius=alt>1.0?46:32;
+    if(boundaries)labels=boundaries.features
+      .map(f=>({text:f.properties.name,lat:f.properties.lat,lng:f.properties.lng,
+        size:.72,color:'rgba(255,255,255,.88)',
+        d:angDist(pov.lat,pov.lng,f.properties.lat,f.properties.lng)}))
+      .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
+    labels=declutter(labels,alt>1.0?6:4.5);
   }else{
-    const radius=alt>1.0?38:alt>.65?24:15;
-    labels=labelGroups.filter(g=>angDist(pov.lat,pov.lng,g.lat,g.lng)<radius)
-      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.5,color:'#a5f3fc',code:g.codes[0]}));
-    if(alt<=1.05&&boundaries)for(const f of boundaries.features){
-      const p=f.properties;
-      if(angDist(pov.lat,pov.lng,p.lat,p.lng)<radius)
-        labels.push({text:p.name,lat:p.lat,lng:p.lng,size:.72,color:'rgba(255,255,255,.85)'});
+    const radius=alt>.45?15:11;
+    const areas=labelGroups
+      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.5,color:'#a5f3fc',code:g.codes[0],
+        d:angDist(pov.lat,pov.lng,g.lat,g.lng)}))
+      .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
+    labels=declutter(areas,Math.max(1.6,alt*3.2));
+    if(boundaries){
+      const states=boundaries.features
+        .map(f=>({text:f.properties.name,lat:f.properties.lat,lng:f.properties.lng,
+          size:.46,color:'rgba(255,255,255,.55)',
+          d:angDist(pov.lat,pov.lng,f.properties.lat,f.properties.lng)}))
+        .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
+      for(const st of declutter(states,9))
+        if(labels.every(k=>angDist(st.lat,st.lng,k.lat,k.lng)>=2.6))labels.push(st);
     }
   }
   const sig=labels.map(l=>l.text).join('|');
