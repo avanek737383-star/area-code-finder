@@ -15,6 +15,11 @@ h1{font-size:18px;margin:0;white-space:nowrap}.sub{font-size:11.5px;font-weight:
 #suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:none;max-height:46vh;overflow-y:auto}
 #suggest button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--chip);color:var(--text);padding:10px 12px;font-size:14px}
 #suggest button b{font-size:15px}#suggest .where{color:var(--muted);text-align:right}
+body.embedded .bar{width:min(430px,calc(100vw - 248px));padding:4px 6px}
+body.embedded h1,body.embedded .sub{display:none}
+body.embedded #searchwrap{margin-top:0}
+body.embedded #q{padding:8px 12px}
+body.embedded #suggest{width:min(78vw,360px)}
 #close{position:fixed;right:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:17px;display:none}
 body:not(.embedded) #close{display:block}
 #hint{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;white-space:nowrap;max-width:calc(100vw - 20px);overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(10px)}
@@ -42,9 +47,9 @@ body:not(.embedded) #close{display:block}
 <div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="loadtrack"><div id="loadfill"></div></div><div id="stage">Loading globe…</div></div></div>
 <script>
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
-if(embedded)document.body.classList.add('embedded');
+if(embedded){document.body.classList.add('embedded');document.querySelector('#q').placeholder='Number, code, city…'}
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null,codeBounds=null,regionSrc={};
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null,codeBounds=null,regionSrc={},fadeK=0,fadeRaf=null,downPos=null,suppressUntil=0,multiTouch=false;
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
@@ -54,6 +59,20 @@ function progress(p,t){$('#pct').textContent=p+'%';$('#loadfill').style.width=p+
 function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function angDist(a,b,c,d){const r=Math.PI/180;let x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*Math.asin(Math.min(1,Math.sqrt(x)))/r}
+// Genuine-tap guard (Andrew Dec 22: globe flew to 721 Cul de Sac without
+// a tap). Swipe/pinch release fires click events in globe.gl, so any
+// pointer travel >9px or multi-touch suppresses selection clicks.
+function genuineTap(){return Date.now()>suppressUntil}
+function ringContains(ring,lat,lng){let inside=false;
+  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+    const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];
+    if(((yi>lat)!==(yj>lat))&&(lng<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside}
+  return inside}
+function geomContains(g,lat,lng){
+  const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  return polys.some(poly=>ringContains(poly[0],lat,lng)&&
+    !poly.slice(1).some(hole=>ringContains(hole,lat,lng)))}
+function cellAt(lat,lng){return cells.find(f=>geomContains(f.geometry,lat,lng))}
 
 // Parse whatever Andrew pastes: full number, bare code, +country, or text.
 function parseQuery(raw){
@@ -120,6 +139,8 @@ function nearest(lat,lng,n=5){
     .sort((a,b)=>a.d-b.d).slice(0,n);
 }
 function tapGlobe(lat,lng){
+  const hit=cellAt(lat,lng);
+  if(hit){selectCode(hit.properties.code);return}
   const near=nearest(lat,lng);
   showCard(`<h2>Nearest area codes</h2><div class="note">${lat.toFixed(2)}°, ${lng.toFixed(2)}° — tap one to fly there</div>`+
     near.map(({c,d})=>`<button class="near" data-code="${c.code}"><span><b>${c.code}</b> · ${esc(c.note||c.city||'')}</span><span>${esc(c.region||c.country||'')}</span></button>`).join(''));
@@ -153,7 +174,10 @@ function buildCells(){
   for(const c of pts){
     if(covered.has(c.code))continue;
     let poly=[];
-    for(let i=0;i<24;i++){const a=i/24*2*Math.PI;
+    // Winding matters: real boundary rings wind one way; generating the
+    // fallback circle the other way made globe.gl fill the REST of the
+    // sphere as the cap -- the full-screen amber wash Andrew saw on 721.
+    for(let i=0;i<24;i++){const a=-i/24*2*Math.PI;
       poly.push([c.lng+5*Math.cos(a),c.lat+5*Math.sin(a)])}
     for(const o of pts){
       if(o===c)continue;
@@ -179,20 +203,34 @@ function buildCells(){
 }
 const CELL_COLORS=['rgba(34,211,238,.15)','rgba(45,212,191,.15)',
   'rgba(96,165,250,.16)','rgba(167,139,250,.15)','rgba(52,211,153,.14)'];
+function withAlpha(rgba,k){const a=rgba.slice(5,-1).split(',');a[3]=(parseFloat(a[3])*k).toFixed(3);return 'rgba('+a.join(',')+')'}
+function capColor(f){return withAlpha(f.properties.kind==='cell'
+  ?(selected&&f.properties.codes.includes(selected.code)
+    ?'rgba(245,158,11,.42)'
+    :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length])
+  :'rgba(34,211,238,0.03)',fadeK)}
+function strokeColor(f){return withAlpha(f.properties.kind==='cell'
+  ?'rgba(165,243,252,0.38)':'rgba(255,255,255,0.5)',fadeK)}
+// Regions fade/blur in smoothly when they (re)appear during navigation
+// instead of popping (Andrew Dec 22).
+function fadeInPolygons(){
+  cancelAnimationFrame(fadeRaf);const t0=performance.now();
+  const step=t=>{const k=Math.min(1,(t-t0)/650);fadeK=k*k*(3-2*k);
+    if(globe)globe.polygonCapColor(capColor).polygonStrokeColor(strokeColor);
+    if(k<1)fadeRaf=requestAnimationFrame(step)};
+  fadeRaf=requestAnimationFrame(step);
+}
 function refreshPolygons(){
   if(!globe)return;
   const feats=polysOn?cells.concat(boundaries?boundaries.features:[]):[];
   globe.polygonsData(feats)
-    .polygonCapColor(f=>f.properties.kind==='cell'
-      ?(selected&&f.properties.codes.includes(selected.code)
-        ?'rgba(245,158,11,.48)'
-        :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length])
-      :'rgba(34,211,238,0.03)')
+    .polygonCapColor(capColor)
     .polygonSideColor(()=>'rgba(34,211,238,0.05)')
-    .polygonStrokeColor(f=>f.properties.kind==='cell'
-      ?'rgba(165,243,252,0.38)':'rgba(255,255,255,0.5)')
+    .polygonStrokeColor(strokeColor)
     .polygonAltitude(f=>f.properties.kind==='cell'?.003:.005)
-    .onPolygonClick(f=>{if(f.properties.kind==='cell')selectCode(f.properties.code)});
+    .onPolygonClick((f,ev,coords)=>{if(!genuineTap())return;
+      if(f.properties.kind==='cell')selectCode(f.properties.code);
+      else if(coords)tapGlobe(coords.lat,coords.lng)});
 }
 // Constant screen size (Andrew Dec 22 close-zoom screenshot: labels and
 // dots scaled WITH zoom into giants). Label/dot sizes are in globe
@@ -202,7 +240,7 @@ function applyZoomScale(){
   const alt=globe.pointOfView().altitude;
   zoomK=Math.min(1.7,Math.max(.22,alt))/.7;
   globe.labelSize(d=>d.size*zoomK)
-    .labelDotRadius(d=>(d.code?.12:.04)*zoomK);
+    .labelDotRadius(()=>0);
 }
 
 // Labels follow zoom in tiers (Andrew Dec 22: mid-zoom showed state names
@@ -254,9 +292,9 @@ function refreshLabels(){
   const sig=labels.map(l=>l.text).join('|');
   if(sig===labelSig)return;labelSig=sig;
   globe.labelsData(labels).labelText('text').labelSize(d=>d.size*zoomK)
-    .labelDotRadius(d=>(d.code?.12:.04)*zoomK).labelColor(d=>d.color)
+    .labelDotRadius(()=>0).labelColor(d=>d.color)
     .labelResolution(2).labelAltitude(.012)
-    .onLabelClick(d=>{if(d.code)selectCode(d.code)});
+    .onLabelClick(d=>{if(d.code&&genuineTap())selectCode(d.code)});
 }
 function scheduleLabels(){clearTimeout(labelTimer);labelTimer=setTimeout(refreshLabels,250)}
 
@@ -323,8 +361,22 @@ async function init(){try{
     .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
     .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
     .showAtmosphere(true).atmosphereColor('#2f7fd0').atmosphereAltitude(.07)
-    .onGlobeClick(({lat,lng})=>tapGlobe(lat,lng));
-  buildCells();refreshPolygons();
+    .onGlobeClick(({lat,lng})=>{if(genuineTap())tapGlobe(lat,lng)});
+  buildCells();refreshPolygons();fadeInPolygons();
+  const cvs=globe.renderer().domElement;
+  cvs.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];
+    if(!e.isPrimary)multiTouch=true});
+  cvs.addEventListener('pointermove',e=>{if(downPos&&
+    Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9)
+    suppressUntil=Date.now()+450});
+  const endPointer=e=>{if(multiTouch||(downPos&&
+      Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9))
+      suppressUntil=Date.now()+450;
+    downPos=null;setTimeout(()=>multiTouch=false,60)};
+  cvs.addEventListener('pointerup',endPointer);
+  cvs.addEventListener('pointercancel',endPointer);
+  cvs.addEventListener('touchstart',e=>{if(e.touches.length>1){
+    multiTouch=true;suppressUntil=Date.now()+450}},{passive:true});
   const c=globe.controls();
   c.autoRotate=false;c.enableRotate=true;c.enablePan=false;c.enableZoom=true;
   c.rotateSpeed=.55;c.zoomSpeed=.8;c.minDistance=112;c.maxDistance=430;
@@ -334,7 +386,7 @@ async function init(){try{
   globe.renderer().domElement.style.touchAction='none';
   c.addEventListener('change',()=>{const a=globe.pointOfView().altitude;
     if(polysOn&&a>1.85){polysOn=false;refreshPolygons()}
-    else if(!polysOn&&a<1.7){polysOn=true;refreshPolygons()}
+    else if(!polysOn&&a<1.7){polysOn=true;fadeK=0;refreshPolygons();fadeInPolygons()}
     if(!zoomRaf)zoomRaf=requestAnimationFrame(()=>{zoomRaf=null;applyZoomScale()});
     scheduleLabels()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});

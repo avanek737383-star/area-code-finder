@@ -80,6 +80,15 @@ check("boundaries file phone-sized (<1MB)",
 check("real boundary caveat", "real boundary from a public-domain" in html)
 check("overlay caveat", "is an overlay code" in html)
 check("fetches code boundaries", "/data/code-boundaries.json" in html)
+# v1.2.0: embedded header fits hub Awake/X line; no phantom selection on
+# swipe/pinch release; 721 fallback winding fixed (amber wash); regions
+# fade in; centroid dots removed; tap hits shaded polygon
+check("embedded bar reserves pill space", "calc(100vw - 248px)" in html)
+check("tap guard", "function genuineTap" in html and "suppressUntil" in html)
+check("fallback winding clockwise", "const a=-i/24*2*Math.PI" in html)
+check("regions fade in", "function fadeInPolygons" in html)
+check("no label dots", "labelDotRadius(()=>0)" in html and ".12:.04" not in html)
+check("tap polygon hit-test", "function cellAt" in html and "geomContains" in html)
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:
