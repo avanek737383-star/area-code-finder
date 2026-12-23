@@ -19,6 +19,9 @@ if I'm like yo this scam call center dashboard # where is it?"*
   335 codes have their own polygon, 118 overlay codes share their
   parent territory, 721 (Sint Maarten) keeps a labeled approximation.
 - Tap anywhere for the nearest area codes; tap a region or label for details.
+- Flat solid basemap (v1.3.0): no satellite imagery, topology bump, or
+  starfield — a plain slate sphere on a solid dark background with
+  strong flat region shades, so boundaries and labels stay easy to see.
 - Every card carries the honest caveat: caller ID can be spoofed and
   numbers move — this is where a code was assigned, not proof of a caller.
 

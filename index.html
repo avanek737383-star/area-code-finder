@@ -7,18 +7,19 @@
 @media(prefers-color-scheme:light){:root{--panel:rgba(255,255,255,.92);--panel2:rgba(255,255,255,.88);--text:#0b2239;--muted:#0369a1;--border:rgba(2,132,199,.5);--accent:#0284c7;--chip:rgba(2,132,199,.12)}}
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050b16;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 #globe{position:fixed;inset:0}#globe canvas{touch-action:none!important;display:block}
-.bar{position:fixed;left:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:min(430px,calc(100vw - 110px));background:var(--panel);border:1px solid var(--border);border-left:4px solid #22d3ee;border-radius:14px;padding:6px 12px 8px;backdrop-filter:blur(10px)}
+.bar{position:fixed;left:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:min(430px,calc(100vw - 110px));background:var(--panel);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 12px 8px;backdrop-filter:blur(10px)}
 h1{font-size:18px;margin:0;white-space:nowrap}.sub{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:1px}
 #searchwrap{margin-top:7px;position:relative}
-#q{width:100%;font-size:16px;padding:10px 12px;border-radius:999px;border:1px solid var(--border);background:var(--panel2);color:var(--text);outline:none}
-#q::placeholder{color:var(--muted)}
+#q{width:100%;font-size:16px;font-weight:600;padding:10px 16px;border-radius:999px;border:0;background:#111c;color:#fff;-webkit-text-fill-color:#fff;caret-color:#fff;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none}
+#q:focus{outline:none;border:0;box-shadow:none}
+#q::placeholder{color:rgba(255,255,255,.75);-webkit-text-fill-color:rgba(255,255,255,.75);opacity:1}
 #suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:none;max-height:46vh;overflow-y:auto}
 #suggest button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--chip);color:var(--text);padding:10px 12px;font-size:14px}
 #suggest button b{font-size:15px}#suggest .where{color:var(--muted);text-align:right}
-body.embedded .bar{width:min(430px,calc(100vw - 248px));padding:4px 6px}
+body.embedded .bar{width:min(430px,calc(100vw - 248px));top:calc(10px + env(safe-area-inset-top));padding:0;background:transparent;border:0;backdrop-filter:none}
 body.embedded h1,body.embedded .sub{display:none}
 body.embedded #searchwrap{margin-top:0}
-body.embedded #q{padding:8px 12px}
+body.embedded #q{min-height:52px;padding:10px 16px}
 body.embedded #suggest{width:min(78vw,360px)}
 #close{position:fixed;right:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:17px;display:none}
 body:not(.embedded) #close{display:block}
@@ -39,7 +40,7 @@ body:not(.embedded) #close{display:block}
 <div id="globe"></div>
 <div class="bar"><h1>☎️ Area Code Finder</h1><div class="sub" id="status">Loading area codes…</div>
 <div id="searchwrap"><input id="q" type="search" inputmode="search" autocomplete="off"
- placeholder="Paste a number, area code, city, or state…">
+ placeholder="Code">
 <div id="suggest"></div></div></div>
 <button id="close" title="Back to Service Launcher" aria-label="Close">✕</button>
 <div id="card"></div>
@@ -47,7 +48,7 @@ body:not(.embedded) #close{display:block}
 <div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="loadtrack"><div id="loadfill"></div></div><div id="stage">Loading globe…</div></div></div>
 <script>
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
-if(embedded){document.body.classList.add('embedded');document.querySelector('#q').placeholder='Number, code, city…'}
+if(embedded){document.body.classList.add('embedded');document.querySelector('#q').placeholder='Code'}
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
 let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',polysOn=true,cells=[],zoomK=1,zoomRaf=null,codeBounds=null,regionSrc={},fadeK=0,fadeRaf=null,downPos=null,suppressUntil=0,multiTouch=false;
 
@@ -201,16 +202,19 @@ function buildCells(){
       geometry:{type:'Polygon',coordinates:[poly]}});
   }
 }
-const CELL_COLORS=['rgba(34,211,238,.15)','rgba(45,212,191,.15)',
-  'rgba(96,165,250,.16)','rgba(167,139,250,.15)','rgba(52,211,153,.14)'];
+// v1.3.0: flat shades, no satellite basemap underneath (Andrew Dec 23:
+// imagery made the regions hard to see and the map busy). Fill alphas
+// roughly tripled so each territory reads as a solid flat shade.
+const CELL_COLORS=['rgba(34,211,238,.44)','rgba(45,212,191,.42)',
+  'rgba(96,165,250,.46)','rgba(167,139,250,.44)','rgba(52,211,153,.42)'];
 function withAlpha(rgba,k){const a=rgba.slice(5,-1).split(',');a[3]=(parseFloat(a[3])*k).toFixed(3);return 'rgba('+a.join(',')+')'}
 function capColor(f){return withAlpha(f.properties.kind==='cell'
   ?(selected&&f.properties.codes.includes(selected.code)
-    ?'rgba(245,158,11,.42)'
+    ?'rgba(245,158,11,.80)'
     :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length])
-  :'rgba(34,211,238,0.03)',fadeK)}
+  :'rgba(148,197,255,0.08)',fadeK)}
 function strokeColor(f){return withAlpha(f.properties.kind==='cell'
-  ?'rgba(165,243,252,0.38)':'rgba(255,255,255,0.5)',fadeK)}
+  ?'rgba(224,242,254,0.90)':'rgba(255,255,255,0.80)',fadeK)}
 // Regions fade/blur in smoothly when they (re)appear during navigation
 // instead of popping (Andrew Dec 22).
 function fadeInPolygons(){
@@ -225,7 +229,7 @@ function refreshPolygons(){
   const feats=polysOn?cells.concat(boundaries?boundaries.features:[]):[];
   globe.polygonsData(feats)
     .polygonCapColor(capColor)
-    .polygonSideColor(()=>'rgba(34,211,238,0.05)')
+    .polygonSideColor(()=>'rgba(34,211,238,0.20)')
     .polygonStrokeColor(strokeColor)
     .polygonAltitude(f=>f.properties.kind==='cell'?.003:.005)
     .onPolygonClick((f,ev,coords)=>{if(!genuineTap())return;
@@ -354,14 +358,18 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.3.0';
   progress(68,'Building Earth…');
+  // v1.3.0: flat solid basemap -- no satellite (Blue Marble) texture, no
+  // topology bump, no starfield. A plain slate sphere on a solid dark
+  // background so the shaded area-code regions, boundaries and labels
+  // are the only thing competing for attention.
   globe=Globe()($('#globe'))
-    .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
-    .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
-    .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
-    .showAtmosphere(true).atmosphereColor('#2f7fd0').atmosphereAltitude(.07)
+    .backgroundColor('#070d18')
+    .showAtmosphere(true).atmosphereColor('#38bdf8').atmosphereAltitude(.05)
     .onGlobeClick(({lat,lng})=>{if(genuineTap())tapGlobe(lat,lng)});
+  if(window.THREE)globe.globeMaterial(new THREE.MeshPhongMaterial(
+    {color:0x18324d,shininess:0}));
   buildCells();refreshPolygons();fadeInPolygons();
   const cvs=globe.renderer().domElement;
   cvs.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];

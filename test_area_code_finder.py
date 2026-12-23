@@ -89,6 +89,35 @@ check("fallback winding clockwise", "const a=-i/24*2*Math.PI" in html)
 check("regions fade in", "function fadeInPolygons" in html)
 check("no label dots", "labelDotRadius(()=>0)" in html and ".12:.04" not in html)
 check("tap polygon hit-test", "function cellAt" in html and "geomContains" in html)
+# v1.3.0: satellite imagery basemap removed -- flat solid sphere/background,
+# much stronger flat region shades; regions/labels/search/tap unchanged
+check("no satellite imagery", "earth-blue-marble" not in html
+      and "globeImageUrl" not in html and "bumpImageUrl" not in html
+      and "earth-topology" not in html)
+check("no starfield background", "night-sky" not in html
+      and "backgroundImageUrl" not in html)
+check("flat solid background + sphere",
+      "backgroundColor('#070d18')" in html
+      and "globeMaterial(new THREE.MeshPhongMaterial" in html
+      and "color:0x18324d" in html)
+_alphas=[float(a) for a in re.findall(
+    r"CELL_COLORS=\[(.*?)\];", html, re.S)[0].split("rgba(")[1:]
+    for a in [re.search(r",([0-9.]+)\)", a).group(1)]]
+check("region shades strong (alpha>=.42)", len(_alphas)==5
+      and all(a>=0.42 for a in _alphas))
+check("selected region strong", "rgba(245,158,11,.80)" in html)
+check("version 1.3.0 in UI + VERSION",
+      "v1.3.0" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.3.0")
+check("search placeholder just Code", 'placeholder="Code"' in html
+      and "Paste a number" not in html and "Number, code, city" not in html)
+check("search pill matches Awake/X dark pills",
+      "background:#111c;color:#fff" in html
+      and "body.embedded #q{min-height:52px" in html)
+check("no blue text/outline on Code pill",
+      "-webkit-text-fill-color:#fff" in html
+      and "#q:focus{outline:none;border:0;box-shadow:none}" in html
+      and "border-left:4px solid #22d3ee" not in html)
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:
