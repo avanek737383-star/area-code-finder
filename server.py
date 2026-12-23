@@ -39,6 +39,8 @@ STATIC = {
     "/data/countries.json": ("data/countries.json", "application/json"),
     "/data/code-boundaries.json": ("data/code-boundaries.json",
                                    "application/json"),
+    "/data/world-land.json": ("data/world-land.json",
+                              "application/json"),
 }
 
 

@@ -53,7 +53,7 @@ check("reports progress to launcher", "launcher-service-progress" in html)
 check("100 after frames", html.index("requestAnimationFrame") < html.index("progress(100"))
 # v1.0.1 lag: DPR cap, cheaper points, polygons culled zoomed out
 check("dpr cap 1.25", "Math.min(1.25" in html)
-check("polygon culling", "polysOn=false;refreshPolygons()" in html)
+check("no polygon data swap cull", "polysOn" not in html and "polygonsData(feats)" not in html)
 # v1.0.2: label tiers by zoom (countries far, states mid, codes close)
 check("label tiers", "alt>0.7" in html and "function declutter" in html)
 # v1.0.3: constant screen-size labels; Voronoi shading replaces pin dots
@@ -86,7 +86,7 @@ check("fetches code boundaries", "/data/code-boundaries.json" in html)
 check("embedded bar reserves pill space", "calc(100vw - 248px)" in html)
 check("tap guard", "function genuineTap" in html and "suppressUntil" in html)
 check("fallback winding clockwise", "const a=-i/24*2*Math.PI" in html)
-check("regions fade in", "function fadeInPolygons" in html)
+check("cell alpha fade quantized", "function updateCellFade" in html and "cellBucket" in html)
 check("no label dots", "labelDotRadius(()=>0)" in html and ".12:.04" not in html)
 check("tap polygon hit-test", "function cellAt" in html and "geomContains" in html)
 # v1.3.0: satellite imagery basemap removed -- flat solid sphere/background,
@@ -106,9 +106,9 @@ _alphas=[float(a) for a in re.findall(
 check("region shades strong (alpha>=.42)", len(_alphas)==5
       and all(a>=0.42 for a in _alphas))
 check("selected region strong", "rgba(245,158,11,.80)" in html)
-check("version 1.3.0 in UI + VERSION",
-      "v1.3.0" in html
-      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.3.0")
+check("version 1.3.1 in UI + VERSION",
+      "v1.3.1" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.3.1")
 check("search placeholder just Code", 'placeholder="Code"' in html
       and "Paste a number" not in html and "Number, code, city" not in html)
 check("search pill matches Awake/X dark pills",
@@ -118,6 +118,22 @@ check("no blue text/outline on Code pill",
       "-webkit-text-fill-color:#fff" in html
       and "#q:focus{outline:none;border:0;box-shadow:none}" in html
       and "border-left:4px solid #22d3ee" not in html)
+# v1.3.1: land always drawn (Andrew Dec 23: provinces faded/vanished
+# panning, labels floated on bare sphere, flashing above Maine).
+# One stable polygon set, world land bundled, cell alpha quantized,
+# layer altitudes separated, reveal only after land+labels render.
+wl = json.load(open(os.path.join(BASE, "data/world-land.json")))
+check("world land bundled", len(wl["features"]) >= 200
+      and all(f["properties"]["kind"] == "land" for f in wl["features"]))
+check("fetches world land", "/data/world-land.json" in html)
+check("polygons set once", "polysSet" in html
+      and html.count("polygonsData(") == 1)
+check("land cap always opaque", "rgba(56,89,122,0.96)" in html)
+check("layer altitudes separated", ".0015" in html and ".0045" in html
+      and ".008" in html)
+check("side walls fade with cells", "function sideColor" in html)
+check("reveal after render", "#loading.done" in html
+      and html.index("refreshLabels();") < html.index("progress(100"))
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:

@@ -19,6 +19,12 @@ if I'm like yo this scam call center dashboard # where is it?"*
   335 codes have their own polygon, 118 overlay codes share their
   parent territory, 721 (Sint Maarten) keeps a labeled approximation.
 - Tap anywhere for the nearest area codes; tap a region or label for details.
+- Land always drawn (v1.3.1): bundled Natural Earth (public domain)
+  world-land polygons under the NA boundaries/regions at every zoom.
+  Zooming out only eases the area-code cell alpha down in quantized
+  steps; polygon data is set once and never swapped, so panning can't
+  make provinces vanish or labels float on a bare sphere, and layer
+  altitudes are separated to stop cap z-fighting near Maine/Quebec.
 - Flat solid basemap (v1.3.0): no satellite imagery, topology bump, or
   starfield — a plain slate sphere on a solid dark background with
   strong flat region shades, so boundaries and labels stay easy to see.
