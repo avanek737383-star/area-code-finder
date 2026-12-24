@@ -86,7 +86,7 @@ check("fetches code boundaries", "/data/code-boundaries.json" in html)
 check("embedded bar reserves pill space", "calc(100vw - 248px)" in html)
 check("tap guard", "function genuineTap" in html and "suppressUntil" in html)
 check("fallback winding clockwise", "const a=-i/24*2*Math.PI" in html)
-check("cell alpha fade quantized", "function updateCellFade" in html and "cellBucket" in html)
+check("no cell fade rebuilds", "updateCellFade" not in html and "cellBucket" not in html)
 check("no label dots", "labelDotRadius(()=>0)" in html and ".12:.04" not in html)
 check("tap polygon hit-test", "function cellAt" in html and "geomContains" in html)
 # v1.3.0: satellite imagery basemap removed -- flat solid sphere/background,
@@ -99,16 +99,16 @@ check("no starfield background", "night-sky" not in html
 check("flat solid background + sphere",
       "backgroundColor('#070d18')" in html
       and "globeMaterial(new THREE.MeshPhongMaterial" in html
-      and "color:0x18324d" in html)
+      and "map:tex" in html)
 _alphas=[float(a) for a in re.findall(
     r"CELL_COLORS=\[(.*?)\];", html, re.S)[0].split("rgba(")[1:]
     for a in [re.search(r",([0-9.]+)\)", a).group(1)]]
-check("region shades strong (alpha>=.42)", len(_alphas)==5
-      and all(a>=0.42 for a in _alphas))
-check("selected region strong", "rgba(245,158,11,.80)" in html)
-check("version 1.3.1 in UI + VERSION",
-      "v1.3.1" in html
-      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.3.1")
+check("region shades strong (alpha>=.58)", len(_alphas)==5
+      and all(a>=0.58 for a in _alphas))
+check("selected region strong", "rgba(245,158,11,.90)" in html)
+check("version 1.4.0 in UI + VERSION",
+      "v1.4.0" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.4.0")
 check("search placeholder just Code", 'placeholder="Code"' in html
       and "Paste a number" not in html and "Number, code, city" not in html)
 check("search pill matches Awake/X dark pills",
@@ -128,12 +128,22 @@ check("world land bundled", len(wl["features"]) >= 200
 check("fetches world land", "/data/world-land.json" in html)
 check("polygons set once", "polysSet" in html
       and html.count("polygonsData(") == 1)
-check("land cap always opaque", "rgba(56,89,122,0.96)" in html)
-check("layer altitudes separated", ".0015" in html and ".0045" in html
-      and ".008" in html)
-check("side walls fade with cells", "function sideColor" in html)
+check("land is sphere texture", "function landCanvas" in html
+      and "CanvasTexture" in html and "worldLand.features" in html)
+check("boundaries are paths not caps", "function drawBoundaries" in html
+      and "pathsData(paths)" in html)
+check("cells only polygon meshes", "polygonsData(cells)" in html)
+check("cell altitude + curvature", ".polygonAltitude(.010)" in html
+      and "polygonCapCurvatureResolution(2)" in html)
+check("transitions off", "polygonsTransitionDuration(0)" in html
+      and "labelsTransitionDuration(0)" in html
+      and "pathsTransitionDuration(0)" in html)
+check("pinch dolly-rotate no pan drift", "TOUCH.DOLLY_ROTATE" in html
+      and "DOLLY_PAN" not in html and "c.target.set(0,0,0)" in html)
+check("labels cached + quantized zoom", "labelCache" in html
+      and "zoomBucket" in html and "lastLabelView" in html)
 check("reveal after render", "#loading.done" in html
-      and html.index("refreshLabels();") < html.index("progress(100"))
+      and html.index("refreshLabels(true);") < html.index("progress(100"))
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:

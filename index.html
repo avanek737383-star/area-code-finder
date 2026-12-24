@@ -51,7 +51,7 @@ body:not(.embedded) #close{display:block}
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
 if(embedded){document.body.classList.add('embedded');document.querySelector('#q').placeholder='Code'}
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,cellBucket=null,polysSet=false,cells=[],zoomK=1,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,polysSet=false,cells=[],zoomK=1,zoomBucket=null,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false,labelCache={},lastLabelView=null;
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
@@ -206,8 +206,8 @@ function buildCells(){
 // v1.3.0: flat shades, no satellite basemap underneath (Andrew Dec 23:
 // imagery made the regions hard to see and the map busy). Fill alphas
 // roughly tripled so each territory reads as a solid flat shade.
-const CELL_COLORS=['rgba(34,211,238,.44)','rgba(45,212,191,.42)',
-  'rgba(96,165,250,.46)','rgba(167,139,250,.44)','rgba(52,211,153,.42)'];
+const CELL_COLORS=['rgba(34,211,238,.60)','rgba(45,212,191,.58)',
+  'rgba(96,165,250,.62)','rgba(167,139,250,.60)','rgba(52,211,153,.58)'];
 function withAlpha(rgba,k){const a=rgba.slice(5,-1).split(',');a[3]=(parseFloat(a[3])*k).toFixed(3);return 'rgba('+a.join(',')+')'}
 // v1.3.1 (Andrew Dec 23): land NEVER disappears. The old zoom cull
 // swapped polygonsData to [] past altitude 1.85, so panning/zooming out
@@ -219,38 +219,28 @@ function withAlpha(rgba,k){const a=rgba.slice(5,-1).split(',');a[3]=(parseFloat(
 // a pan at constant altitude touches no materials at all. Layer
 // altitudes are separated (land .0015 / cells .0045 / boundaries .008)
 // so overlapping translucent caps near Maine/Quebec stop z-fighting.
-function capColor(f){const k=f.properties.kind;
-  if(k==='land')return 'rgba(56,89,122,0.96)';
-  if(k==='cell'){const sel=selected&&f.properties.codes.includes(selected.code);
-    return withAlpha(sel?'rgba(245,158,11,.80)'
-      :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length],
-      sel?1:cellK)}
-  return 'rgba(148,197,255,0.05)'}
-function strokeColor(f){const k=f.properties.kind;
-  if(k==='land')return 'rgba(190,220,245,0.55)';
-  if(k==='cell')return withAlpha('rgba(224,242,254,0.90)',cellK);
-  return 'rgba(255,255,255,0.85)'}
-function sideColor(f){return f.properties.kind==='cell'
-  ?withAlpha('rgba(34,211,238,0.18)',cellK):'rgba(56,89,122,0)'}
-function updateCellFade(alt){
-  const t=Math.min(1,Math.max(0,(alt-1.75)/0.4));
-  const bucket=Math.round((1-t*t*(3-2*t))*8);
-  if(bucket===cellBucket)return;cellBucket=bucket;cellK=bucket/8;
-  if(globe&&polysSet)globe.polygonCapColor(capColor)
-    .polygonStrokeColor(strokeColor).polygonSideColor(sideColor);
-}
+function capColor(f){const sel=selected&&f.properties.codes.includes(selected.code);
+  return sel?'rgba(245,158,11,.90)'
+    :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length]}
+function strokeColor(){return 'rgba(224,242,254,0.55)'}
+function sideColor(){return 'rgba(34,211,238,0)'}
 function refreshPolygons(){
   if(!globe)return;
   if(!polysSet){polysSet=true;
-    globe.polygonsData([].concat(worldLand?worldLand.features:[],
-      boundaries?boundaries.features:[],cells))
-      .polygonAltitude(f=>f.properties.kind==='land'?.0015
-        :f.properties.kind==='cell'?.0045:.008)
+    // v1.4.0: ONLY area-code cells are polygon meshes. Land is a canvas
+    // texture on the sphere and state/province outlines are paths, so
+    // ~330 meshes render instead of ~660 stacked translucent caps
+    // (the flashing / lost-province / slow-zoom pileup Andrew saw).
+    // Cells sit at altitude .010 with 2-degree cap curvature so big
+    // territories (Saskatchewan, northern Nevada) can't chord-dip
+    // below the land and vanish while panning.
+    globe.polygonsData(cells)
+      .polygonAltitude(.010).polygonCapCurvatureResolution(2)
+      .polygonsTransitionDuration(0)
+      .polygonSideColor(sideColor).polygonStrokeColor(strokeColor)
       .onPolygonClick((f,ev,coords)=>{if(!genuineTap())return;
-        if(f.properties.kind==='cell'&&cellK>0.15)selectCode(f.properties.code);
-        else if(coords)tapGlobe(coords.lat,coords.lng)});}
-  globe.polygonCapColor(capColor).polygonSideColor(sideColor)
-    .polygonStrokeColor(strokeColor);
+        selectCode(f.properties.code)});}
+  globe.polygonCapColor(capColor);
 }
 // Constant screen size (Andrew Dec 22 close-zoom screenshot: labels and
 // dots scaled WITH zoom into giants). Label/dot sizes are in globe
@@ -259,8 +249,11 @@ function applyZoomScale(){
   if(!globe)return;
   const alt=globe.pointOfView().altitude;
   zoomK=Math.min(1.7,Math.max(.22,alt))/.7;
-  globe.labelSize(d=>d.size*zoomK)
-    .labelDotRadius(()=>0);
+  // Quantized: resetting the labelSize accessor every animation frame
+  // rebuilt every label sprite (flashing + jank while pinching).
+  const bucket=Math.round(zoomK*20);
+  if(bucket===zoomBucket)return;zoomBucket=bucket;
+  globe.labelSize(d=>d.size*zoomK);
 }
 
 // Labels follow zoom in tiers (Andrew Dec 22: mid-zoom showed state names
@@ -274,9 +267,13 @@ function declutter(items,minSep){
     if(kept.every(k=>angDist(it.lat,it.lng,k.lat,k.lng)>=minSep))kept.push(it);
   return kept;
 }
-function refreshLabels(){
+function refreshLabels(force){
   if(!globe)return;
   const pov=globe.pointOfView(),alt=pov.altitude;
+  const tier=alt>1.55?0:alt>0.7?1:2;
+  if(!force&&lastLabelView&&lastLabelView.tier===tier&&
+    angDist(pov.lat,pov.lng,lastLabelView.lat,lastLabelView.lng)<Math.max(1.5,alt*3))return;
+  lastLabelView={tier,lat:pov.lat,lng:pov.lng};
   let labels=[];
   if(alt>1.55){
     labels=countries.filter(c=>c.rank<=(alt>2.2?2:3))
@@ -309,14 +306,18 @@ function refreshLabels(){
         if(labels.every(k=>angDist(st.lat,st.lng,k.lat,k.lng)>=2.6))labels.push(st);
     }
   }
-  const sig=labels.map(l=>l.text).join('|');
+  labels=labels.slice(0,42);
+  const sig=tier+':'+labels.map(l=>l.text).join('|');
   if(sig===labelSig)return;labelSig=sig;
+  // Reuse label objects so unchanged labels keep their sprites.
+  labels=labels.map(l=>{const k=l.text+'|'+l.size+'|'+l.color;
+    return labelCache[k]||(labelCache[k]=l)});
   globe.labelsData(labels).labelText('text').labelSize(d=>d.size*zoomK)
     .labelDotRadius(()=>0).labelColor(d=>d.color)
-    .labelResolution(2).labelAltitude(.012)
+    .labelResolution(2).labelAltitude(.02).labelsTransitionDuration(0)
     .onLabelClick(d=>{if(d.code&&genuineTap())selectCode(d.code)});
 }
-function scheduleLabels(){clearTimeout(labelTimer);labelTimer=setTimeout(refreshLabels,250)}
+function scheduleLabels(){if(labelTimer)return;labelTimer=setTimeout(()=>{labelTimer=null;refreshLabels()},140)}
 
 function suggestions(q){
   const box=$('#suggest'),parsed=parseQuery(q);
@@ -355,6 +356,31 @@ function runSearch(){
 $('#q').addEventListener('input',e=>suggestions(e.target.value));
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch();e.target.blur()}});
 
+function landCanvas(){
+  const W=2048,H=1024,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const ctx=cv.getContext('2d');ctx.fillStyle='#18324d';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#38597a';ctx.strokeStyle='rgba(190,220,245,0.55)';ctx.lineWidth=1;
+  const X=lng=>(lng+180)/360*W,Y=lat=>(90-lat)/180*H;
+  for(const f of (worldLand?worldLand.features:[])){
+    const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    for(const poly of polys){ctx.beginPath();
+      for(const ring of poly){let prev=null;
+        ring.forEach(([lng,lat],i)=>{
+          if(i===0||Math.abs(lng-prev)>180)ctx.moveTo(X(lng),Y(lat));
+          else ctx.lineTo(X(lng),Y(lat));prev=lng});
+        ctx.closePath()}
+      ctx.fill('evenodd');ctx.stroke()}}
+  return cv}
+function drawBoundaries(){
+  const paths=[];
+  for(const f of (boundaries?boundaries.features:[])){
+    const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    for(const poly of polys)for(const ring of poly)
+      paths.push({points:ring.map(([lng,lat])=>({lat,lng}))})}
+  globe.pathsData(paths).pathPoints('points')
+    .pathPointLat('lat').pathPointLng('lng')
+    .pathColor(()=> 'rgba(255,255,255,0.85)').pathStroke(1)
+    .pathAltitude(.016).pathResolution(2).pathsTransitionDuration(0)}
 async function init(){try{
   progress(12,'Loading globe renderer…');
   await load('https://unpkg.com/three@0.160.0/build/three.min.js');
@@ -375,7 +401,7 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.3.1';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.4.0';
   progress(68,'Building Earth…');
   // v1.3.0: flat solid basemap -- no satellite (Blue Marble) texture, no
   // topology bump, no starfield. A plain slate sphere on a solid dark
@@ -385,37 +411,40 @@ async function init(){try{
     .backgroundColor('#070d18')
     .showAtmosphere(true).atmosphereColor('#38bdf8').atmosphereAltitude(.05)
     .onGlobeClick(({lat,lng})=>{if(genuineTap())tapGlobe(lat,lng)});
-  if(window.THREE)globe.globeMaterial(new THREE.MeshPhongMaterial(
-    {color:0x18324d,shininess:0}));
-  buildCells();refreshPolygons();
+  if(window.THREE){const tex=new THREE.CanvasTexture(landCanvas());
+    tex.anisotropy=4;
+    globe.globeMaterial(new THREE.MeshPhongMaterial(
+      {map:tex,color:0xffffff,shininess:0}))}
+  buildCells();refreshPolygons();drawBoundaries();
   const cvs=globe.renderer().domElement;
   cvs.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];
     if(!e.isPrimary)multiTouch=true});
   cvs.addEventListener('pointermove',e=>{if(downPos&&
     Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9)
-    suppressUntil=Date.now()+450});
+    suppressUntil=Date.now()+900});
   const endPointer=e=>{if(multiTouch||(downPos&&
       Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9))
-      suppressUntil=Date.now()+450;
+      suppressUntil=Date.now()+900;
     downPos=null;setTimeout(()=>multiTouch=false,60)};
   cvs.addEventListener('pointerup',endPointer);
   cvs.addEventListener('pointercancel',endPointer);
   cvs.addEventListener('touchstart',e=>{if(e.touches.length>1){
-    multiTouch=true;suppressUntil=Date.now()+450}},{passive:true});
+    multiTouch=true;suppressUntil=Date.now()+900}},{passive:true});
   const c=globe.controls();
   c.autoRotate=false;c.enableRotate=true;c.enablePan=false;c.enableZoom=true;
   c.rotateSpeed=.55;c.zoomSpeed=.8;c.minDistance=112;c.maxDistance=430;
-  if(window.THREE&&THREE.TOUCH){c.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN}}
+  c.enableDamping=false;if(c.target)c.target.set(0,0,0);
+  if(window.THREE&&THREE.TOUCH){c.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_ROTATE}}
   if(window.THREE&&THREE.MOUSE){c.mouseButtons={LEFT:THREE.MOUSE.ROTATE,MIDDLE:THREE.MOUSE.DOLLY,RIGHT:THREE.MOUSE.ROTATE}}
   globe.renderer().setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));
   globe.renderer().domElement.style.touchAction='none';
-  c.addEventListener('change',()=>{const a=globe.pointOfView().altitude;
-    updateCellFade(a);
+  c.addEventListener('change',()=>{
+    if(c.target&&(c.target.x||c.target.y||c.target.z))c.target.set(0,0,0);
     if(!zoomRaf)zoomRaf=requestAnimationFrame(()=>{zoomRaf=null;applyZoomScale()});
     scheduleLabels()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});
-  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);applyZoomScale();updateCellFade(1.65);
-  progress(88,'Placing area codes…');refreshLabels();
+  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);applyZoomScale();
+  progress(88,'Placing area codes…');refreshLabels(true);
   // Land, regions and labels all render under the loading overlay
   // first; only then reveal, so labels never appear before the land.
   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(
