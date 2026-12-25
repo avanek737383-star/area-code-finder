@@ -28,6 +28,11 @@ if I'm like yo this scam call center dashboard # where is it?"*
   curvature, transitions are off, label sprites are cached/quantized,
   and pinch is dolly-rotate with the orbit target locked at center so
   panning can't drift off to Greenland.
+- Load-crash fix (v1.4.1, Dec 24, 2026): Andrew came back in and the
+  globe stuck at 68% ("Building Earth...") because the boundary-path
+  chain called two globe.gl methods that don't exist. Corrected to
+  `pathPointAlt` / `pathTransitionDuration`, and dropped
+  `pathStroke(1)` (angular degrees, not pixels — default 1px line).
 - Flat solid basemap (v1.3.0): no satellite imagery, topology bump, or
   starfield — a plain slate sphere on a solid dark background with
   strong flat region shades, so boundaries and labels stay easy to see.

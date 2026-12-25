@@ -377,10 +377,14 @@ function drawBoundaries(){
     const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
     for(const poly of polys)for(const ring of poly)
       paths.push({points:ring.map(([lng,lat])=>({lat,lng}))})}
+  // v1.4.1 (Andrew Dec 24, stuck at 68%): globe.gl paths API is
+  // pathPointAlt + pathTransitionDuration (singular). The invented
+  // names threw before first reveal. No pathStroke: its unit is
+  // angular degrees, so 1 meant a fat tube; default is a 1px line.
   globe.pathsData(paths).pathPoints('points')
     .pathPointLat('lat').pathPointLng('lng')
-    .pathColor(()=> 'rgba(255,255,255,0.85)').pathStroke(1)
-    .pathAltitude(.016).pathResolution(2).pathsTransitionDuration(0)}
+    .pathColor(()=> 'rgba(255,255,255,0.85)')
+    .pathPointAlt(.016).pathResolution(2).pathTransitionDuration(0)}
 async function init(){try{
   progress(12,'Loading globe renderer…');
   await load('https://unpkg.com/three@0.160.0/build/three.min.js');
@@ -401,7 +405,7 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.4.0';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.4.1';
   progress(68,'Building Earth…');
   // v1.3.0: flat solid basemap -- no satellite (Blue Marble) texture, no
   // topology bump, no starfield. A plain slate sphere on a solid dark

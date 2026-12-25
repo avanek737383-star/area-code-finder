@@ -106,9 +106,9 @@ _alphas=[float(a) for a in re.findall(
 check("region shades strong (alpha>=.58)", len(_alphas)==5
       and all(a>=0.58 for a in _alphas))
 check("selected region strong", "rgba(245,158,11,.90)" in html)
-check("version 1.4.0 in UI + VERSION",
-      "v1.4.0" in html
-      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.4.0")
+check("version 1.4.1 in UI + VERSION",
+      "v1.4.1" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.4.1")
 check("search placeholder just Code", 'placeholder="Code"' in html
       and "Paste a number" not in html and "Number, code, city" not in html)
 check("search pill matches Awake/X dark pills",
@@ -137,7 +137,14 @@ check("cell altitude + curvature", ".polygonAltitude(.010)" in html
       and "polygonCapCurvatureResolution(2)" in html)
 check("transitions off", "polygonsTransitionDuration(0)" in html
       and "labelsTransitionDuration(0)" in html
-      and "pathsTransitionDuration(0)" in html)
+      and "pathTransitionDuration(0)" in html)
+# v1.4.1: Andrew stuck at 68% -- invented globe.gl method names threw
+# in drawBoundaries before reveal. Real API: pathPointAlt (not
+# pathAltitude), pathTransitionDuration singular (not paths...).
+check("paths API names real", ".pathPointAlt(.016)" in html
+      and ".pathAltitude(" not in html
+      and ".pathsTransitionDuration(" not in html
+      and ".pathStroke(1)" not in html)
 check("pinch dolly-rotate no pan drift", "TOUCH.DOLLY_ROTATE" in html
       and "DOLLY_PAN" not in html and "c.target.set(0,0,0)" in html)
 check("labels cached + quantized zoom", "labelCache" in html
