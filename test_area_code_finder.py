@@ -106,9 +106,9 @@ _alphas=[float(a) for a in re.findall(
 check("region shades strong (alpha>=.58)", len(_alphas)==5
       and all(a>=0.58 for a in _alphas))
 check("selected region strong", "rgba(245,158,11,.90)" in html)
-check("version 1.5.0 in UI + VERSION",
-      "v1.5.0" in html
-      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.5.0")
+check("version 1.6.0 in UI + VERSION",
+      "v1.6.0" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.6.0")
 # v1.5.0 app-ification (Andrew Dec 27): visible large search, desktop
 # top-center, auto light/dark chrome, globe fills window on resize,
 # smaller decluttered state labels, per-region code-label gating.
@@ -130,11 +130,11 @@ check("globe resize fills window",
       and "visualViewport" in html and "ResizeObserver" in html
       and "height:100dvh" in html)
 check("initial altitude fits aspect", "function fitAltitude" in html)
-check("state labels smaller zoomed out",
-      "alt>1.15?.34:.42" in html and "size:.72" not in html)
-check("code labels per-region size gate",
+check("state labels readable, not giant",
+      "alt>1.15?.40:.46" in html and "size:.72" not in html)
+check("code labels per-region size gate + fade band",
       "function geomSizeDeg" in html and "regionSize" in html
-      and "l.region/alt>=2.9" in html and "size:.58" in html)
+      and "(ratio-2.9)/0.9" in html and "size:.62" in html)
 # v1.3.1: land always drawn (Andrew Dec 23: provinces faded/vanished
 # panning, labels floated on bare sphere, flashing above Maine).
 # One stable polygon set, world land bundled, cell alpha quantized,
@@ -150,7 +150,7 @@ check("land is sphere texture", "function landCanvas" in html
 check("boundaries are paths not caps", "function drawBoundaries" in html
       and "pathsData(paths)" in html)
 check("cells only polygon meshes", "polygonsData(cells)" in html)
-check("cell altitude + curvature", ".polygonAltitude(.010)" in html
+check("cell altitude + curvature", ".polygonAltitude(.002)" in html
       and "polygonCapCurvatureResolution(2)" in html)
 check("transitions off", "polygonsTransitionDuration(0)" in html
       and "labelsTransitionDuration(0)" in html
@@ -158,7 +158,7 @@ check("transitions off", "polygonsTransitionDuration(0)" in html
 # v1.4.1: Andrew stuck at 68% -- invented globe.gl method names threw
 # in drawBoundaries before reveal. Real API: pathPointAlt (not
 # pathAltitude), pathTransitionDuration singular (not paths...).
-check("paths API names real", ".pathPointAlt(.016)" in html
+check("paths API names real", ".pathPointAlt(.0035)" in html
       and ".pathAltitude(" not in html
       and ".pathsTransitionDuration(" not in html
       and ".pathStroke(1)" not in html)
@@ -168,6 +168,33 @@ check("labels cached + quantized zoom", "labelCache" in html
       and "zoomBucket" in html and "lastLabelView" in html)
 check("reveal after render", "#loading.done" in html
       and html.index("refreshLabels(true);") < html.index("progress(100"))
+# v1.6.0 round 2 (Andrew Dec 27): coastline alignment, label hysteresis
+# + stable priority + fade, hover tooltip, no hints, phantom-spin guard,
+# worldwide country names + calling codes, ocean tap dismisses.
+check("no usage hints", "Drag to spin" not in html and 'id="hint"' not in html)
+check("coastline layers near surface",
+      ".polygonAltitude(.002)" in html and ".pathPointAlt(.0035)" in html
+      and ".labelAltitude(.006)" in html and "W=4096" in html
+      and "ctx.stroke()" not in html)
+check("label tier hysteresis", "labelTier" in html and "alt<1.22" in html
+      and "alt>1.5" in html)
+check("stable declutter priority", "b.prio-a.prio" in html)
+check("country labels every tier", "countryLabels" in html
+      and "United States','Canada','Mexico" in html)
+check("hover tooltip", "function hoverTip" in html and 'id="tip"' in html
+      and "toGlobeCoords" in html)
+check("phantom spin guard", "e.buttons===0&&downPos" in html
+      and "Phantom spin guard" in html)
+check("country identification", "function buildLand" in html
+      and "function countryAt" in html)
+check("ocean tap dismisses, no nearest card",
+      "Nearest area codes" not in html and "showCountry(name)" in html)
+_cc = json.loads(re.search(r"const CALLING_CODES=(\{.*?\});", html, re.S).group(1))
+_countries = json.load(open(os.path.join(BASE, "data/countries.json")))
+check("calling codes for all 232 countries",
+      len(_cc) == 232 and all(c["name"] in _cc for c in _countries)
+      and _cc["Russia"] == "7" and _cc["Nigeria"] == "234"
+      and _cc["Brazil"] == "55" and _cc["United States"] == "1")
 # Extract inline JS and syntax-check it with node when available.
 js = re.search(r"<script>(.*)</script>", html, re.S).group(1)
 with open("/tmp/acf-check.js", "w") as f:

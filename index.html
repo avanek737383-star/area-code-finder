@@ -18,8 +18,7 @@
 #suggest button b{font-size:15px}#suggest .where{color:var(--muted);text-align:right}
 #close{position:fixed;right:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:17px;display:none}
 body:not(.embedded) #close{display:block}
-#hint{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;white-space:nowrap;max-width:calc(100vw - 20px);overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(10px)}
-#card{position:fixed;z-index:7;left:12px;right:12px;bottom:calc(58px + env(safe-area-inset-bottom));max-width:430px;margin:auto;background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:12px 16px 14px;backdrop-filter:blur(14px);display:none}
+#card{position:fixed;z-index:7;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:430px;margin:auto;background:var(--panel);border:1px solid var(--border);border-radius:20px;padding:12px 16px 14px;backdrop-filter:blur(14px);display:none}
 #card h2{margin:0;font-size:17px;padding-right:34px}#card .big{font-size:38px;font-weight:900;line-height:1.1;letter-spacing:.5px}
 #card .where{font-size:15px;font-weight:700}#card .note{color:var(--muted);font-size:13px;margin-top:3px}
 #card .caveat{font-size:11.5px;opacity:.75;margin-top:8px}
@@ -27,6 +26,8 @@ body:not(.embedded) #close{display:block}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 .chip{border:1px solid var(--border);background:var(--chip);color:var(--text);border-radius:999px;padding:6px 11px;font-weight:800;font-size:13px}
 .near{display:flex;justify-content:space-between;width:100%;background:var(--chip);border:0;color:var(--text);border-radius:12px;padding:9px 12px;margin-top:6px;font-size:14px;text-align:left}
+#tip{position:fixed;z-index:8;pointer-events:none;display:none;background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:7px 11px;font-size:13px;font-weight:700;box-shadow:var(--shadow);backdrop-filter:blur(10px);max-width:260px}
+#tip .sub2{color:var(--muted);font-weight:600;font-size:12px}
 #loading{position:fixed;inset:0;z-index:10;background:var(--bg);color:var(--text);display:grid;place-items:center;text-align:center;transition:opacity .35s ease}
 #loading.done{opacity:0;pointer-events:none}
 #loading .pct{font-size:56px;font-weight:900}
@@ -35,7 +36,6 @@ body:not(.embedded) #close{display:block}
 @media(min-width:900px){
 .bar{left:50%;transform:translateX(-50%);width:min(620px,calc(100vw - 180px));top:calc(16px + env(safe-area-inset-top));text-align:center}
 #card{left:auto;right:24px;bottom:24px;width:390px;margin:0}
-#hint{left:24px;transform:none;bottom:24px}
 }
 </style></head><body>
 <div id="globe"></div>
@@ -44,17 +44,29 @@ body:not(.embedded) #close{display:block}
 <div id="suggest"></div></div><div class="sub" id="status">Loading area codes…</div></div>
 <button id="close" title="Back to Service Launcher" aria-label="Close">✕</button>
 <div id="card"></div>
-<div id="hint">Drag to spin · pinch to zoom · tap anywhere</div>
+<div id="tip"></div>
 <div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="loadtrack"><div id="loadfill"></div></div><div id="stage">Loading globe…</div></div></div>
 <script>
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
 if(embedded)document.body.classList.add('embedded');
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,polysSet=false,cells=[],zoomK=1,zoomBucket=null,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false,labelCache={},lastLabelView=null,regionSize={},resizeRaf=null;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,polysSet=false,cells=[],zoomK=1,zoomBucket=null,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false,labelCache={},lastLabelView=null,regionSize={},resizeRaf=null,landFeats=[],labelTier=null,hoverRaf=null,hoverKey='';
 
+// v1.6.0: country calling codes for every named landmass (ITU E.164).
+// NANP countries/territories are +1; their detailed area codes are the
+// shaded cells. Hover/tap outside NANP shows country + calling code.
+const CALLING_CODES={"Afghanistan":"93","Albania":"355","Algeria":"213","American Samoa":"1","Andorra":"376","Angola":"244","Anguilla":"1","Antarctica":"672","Antigua and Barb.":"1","Argentina":"54","Armenia":"374","Aruba":"297","Australia":"61","Austria":"43","Azerbaijan":"994","Bahamas":"1","Bahrain":"973","Bangladesh":"880","Barbados":"1","Belarus":"375","Belgium":"32","Belize":"501","Benin":"229","Bermuda":"1","Bhutan":"975","Bolivia":"591","Bosnia and Herz.":"387","Botswana":"267","Br. Indian Ocean Ter.":"246","Brazil":"55","British Virgin Is.":"1","Brunei":"673","Bulgaria":"359","Burkina Faso":"226","Burundi":"257","Cabo Verde":"238","Cambodia":"855","Cameroon":"237","Canada":"1","Cayman Is.":"1","Central African Rep.":"236","Chad":"235","Chile":"56","China":"86","Colombia":"57","Comoros":"269","Congo":"242","Cook Is.":"682","Costa Rica":"506","Croatia":"385","Cuba":"53","Curaçao":"599","Cyprus":"357","Czechia":"420","Côte d'Ivoire":"225","Dem. Rep. Congo":"243","Denmark":"45","Djibouti":"253","Dominica":"1","Dominican Rep.":"1","Ecuador":"593","Egypt":"20","El Salvador":"503","Eq. Guinea":"240","Eritrea":"291","Estonia":"372","Ethiopia":"251","Faeroe Is.":"298","Falkland Is.":"500","Fiji":"679","Finland":"358","Fr. Polynesia":"689","Fr. S. Antarctic Lands":"262","France":"33","Gabon":"241","Gambia":"220","Georgia":"995","Germany":"49","Ghana":"233","Greece":"30","Greenland":"299","Grenada":"1","Guam":"1","Guatemala":"502","Guernsey":"44","Guinea":"224","Guinea-Bissau":"245","Guyana":"592","Haiti":"509","Heard I. and McDonald Is.":"672","Honduras":"504","Hong Kong":"852","Hungary":"36","Iceland":"354","India":"91","Indian Ocean Ter.":"61","Indonesia":"62","Iran":"98","Iraq":"964","Ireland":"353","Isle of Man":"44","Israel":"972","Italy":"39","Jamaica":"1","Japan":"81","Jersey":"44","Jordan":"962","Kazakhstan":"7","Kenya":"254","Kiribati":"686","Kosovo":"383","Kuwait":"965","Kyrgyzstan":"996","Laos":"856","Latvia":"371","Lebanon":"961","Lesotho":"266","Liberia":"231","Libya":"218","Liechtenstein":"423","Lithuania":"370","Luxembourg":"352","Madagascar":"261","Malawi":"265","Malaysia":"60","Mali":"223","Malta":"356","Marshall Is.":"692","Mauritania":"222","Mauritius":"230","Mexico":"52","Micronesia":"691","Moldova":"373","Mongolia":"976","Montenegro":"382","Montserrat":"1","Morocco":"212","Mozambique":"258","Myanmar":"95","N. Cyprus":"90","N. Mariana Is.":"1","Namibia":"264","Nepal":"977","Netherlands":"31","New Caledonia":"687","New Zealand":"64","Nicaragua":"505","Niger":"227","Nigeria":"234","Niue":"683","Norfolk Island":"672","North Korea":"850","North Macedonia":"389","Norway":"47","Oman":"968","Pakistan":"92","Palau":"680","Palestine":"970","Panama":"507","Papua New Guinea":"675","Paraguay":"595","Peru":"51","Philippines":"63","Poland":"48","Portugal":"351","Puerto Rico":"1","Qatar":"974","Romania":"40","Russia":"7","Rwanda":"250","S. Geo. and the Is.":"500","S. Sudan":"211","Saint Helena":"290","Saint Lucia":"1","Samoa":"685","San Marino":"378","Saudi Arabia":"966","Senegal":"221","Serbia":"381","Seychelles":"248","Siachen Glacier":"91","Sierra Leone":"232","Singapore":"65","Slovakia":"421","Slovenia":"386","Solomon Is.":"677","Somalia":"252","Somaliland":"252","South Africa":"27","South Korea":"82","Spain":"34","Sri Lanka":"94","St-Barthélemy":"590","St-Martin":"590","St. Kitts and Nevis":"1","St. Pierre and Miquelon":"508","St. Vin. and Gren.":"1","Sudan":"249","Suriname":"597","Sweden":"46","Switzerland":"41","Syria":"963","São Tomé and Principe":"239","Taiwan":"886","Tajikistan":"992","Tanzania":"255","Thailand":"66","Timor-Leste":"670","Togo":"228","Tonga":"676","Trinidad and Tobago":"1","Tunisia":"216","Turkey":"90","Turkmenistan":"993","Turks and Caicos Is.":"1","U.S. Virgin Is.":"1","Uganda":"256","Ukraine":"380","United Arab Emirates":"971","United Kingdom":"44","United States":"1","Uruguay":"598","Uzbekistan":"998","Vanuatu":"678","Venezuela":"58","Vietnam":"84","W. Sahara":"212","Yemen":"967","Zambia":"260","Zimbabwe":"263","eSwatini":"268","Åland":"358"};
+// Preferred country per shared calling code for +number search.
+const CALLING_PREF={"7":"Russia","44":"United Kingdom","61":"Australia","212":"Morocco","262":"France","358":"Finland","500":"Falkland Is.","590":"St-Martin","599":"Curaçao","672":"Antarctica"};
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
 
+for(const [name,cc] of Object.entries(CALLING_CODES)){
+  if(cc==='1')continue;
+  const pref=CALLING_PREF[cc];
+  if(pref&&pref!==name)continue;
+  if(!CALLING.some(([c])=>c===cc))CALLING.push([cc,name]);
+}
 function progress(p,t){$('#pct').textContent=p+'%';$('#loadfill').style.width=p+'%';if(t)$('#stage').textContent=t;
   if(embedded&&p<100)parent.postMessage({type:'launcher-service-progress',service:'area-code-finder',pct:p,label:t||''},'*')}
 function load(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load '+src));document.head.appendChild(s)})}
@@ -73,7 +85,38 @@ function geomContains(g,lat,lng){
   const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
   return polys.some(poly=>ringContains(poly[0],lat,lng)&&
     !poly.slice(1).some(hole=>ringContains(hole,lat,lng)))}
-function cellAt(lat,lng){return cells.find(f=>geomContains(f.geometry,lat,lng))}
+function geomBBox(g){let x0=180,x1=-180,y0=90,y1=-90;
+  const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  for(const poly of polys)for(const ring of poly)for(const [lng,lat] of ring){
+    if(lng<x0)x0=lng;if(lng>x1)x1=lng;if(lat<y0)y0=lat;if(lat>y1)y1=lat}
+  return[x0,x1,y0,y1]}
+function inBBox(bb,lat,lng){return lng>=bb[0]&&lng<=bb[1]&&lat>=bb[2]&&lat<=bb[3]}
+function cellAt(lat,lng){return cells.find(f=>inBBox(f._bb,lat,lng)&&geomContains(f.geometry,lat,lng))}
+// v1.6.0: name every land feature. world-land.json stripped properties,
+// so match each country label point to the feature containing it;
+// island nations whose label sits in the ocean take the nearest
+// still-unnamed feature. Result: tap/hover anywhere on Earth knows
+// the country (Russia/Africa/South America included).
+function buildLand(){
+  landFeats=(worldLand?worldLand.features:[]).map(f=>({f,bb:geomBBox(f.geometry),name:null}));
+  const missed=[];
+  for(const c of countries){
+    const hit=landFeats.find(L=>inBBox(L.bb,c.lat,c.lng)&&geomContains(L.f.geometry,c.lat,c.lng));
+    if(hit&&!hit.name)hit.name=c.name;else if(!hit)missed.push(c);
+  }
+  for(const c of missed){
+    let best=null,bd=1e9;
+    for(const L of landFeats){if(L.name)continue;
+      const d=angDist(c.lat,c.lng,(L.bb[2]+L.bb[3])/2,(L.bb[0]+L.bb[1])/2);
+      if(d<bd){bd=d;best=L}}
+    if(best)best.name=c.name;
+  }
+  landFeats.sort((a,b)=>(a.bb[1]-a.bb[0])*(a.bb[3]-a.bb[2])-(b.bb[1]-b.bb[0])*(b.bb[3]-b.bb[2]));
+}
+function countryAt(lat,lng){
+  const hit=landFeats.find(L=>inBBox(L.bb,lat,lng)&&geomContains(L.f.geometry,lat,lng));
+  return hit?hit.name:null;
+}
 
 // Parse whatever Andrew pastes: full number, bare code, +country, or text.
 function parseQuery(raw){
@@ -125,15 +168,16 @@ function regionNote(code){
   if(r&&r.src==='overlay')return code+' is an overlay code — it shares the shaded region with '+r.shared+'. Boundary from a public-domain NANP dataset (~2007-era geometry, simplified for the phone).';
   return 'Shaded region is approximate (drawn around the code\'s center point, not an official boundary).';
 }
-function selectCountry(cc,name){
+function selectCountry(cc,name,fly=true){
   const c=countries.find(x=>x.name===name);
   showCard(`<h2>Country calling code</h2><div class="big">+${esc(cc)}</div>
     <div class="where">📍 ${esc(name)}</div>
-    <div class="note">Outside the North American plan — country-level only, no area-code breakdown here yet.</div>
+    <div class="note">${cc==='1'?'North American plan — tap a shaded region for its area code.':'Country-level calling code; dial +'+esc(cc)+' then the local number.'}</div>
     <div class="caveat">Caller ID can be spoofed; treat as a hint, not proof.</div>`);
   $('#status').textContent='+'+cc+' · '+name;
-  if(c)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:1.1},1400);
+  if(fly&&c)globe.pointOfView({lat:c.lat,lng:c.lng,altitude:1.1},1400);
 }
+function showCountry(name){const cc=CALLING_CODES[name];if(cc)selectCountry(cc,name,false)}
 function nearest(lat,lng,n=5){
   return codes.filter(c=>c.lat!=null)
     .map(c=>({c,d:angDist(lat,lng,c.lat,c.lng)}))
@@ -142,10 +186,42 @@ function nearest(lat,lng,n=5){
 function tapGlobe(lat,lng){
   const hit=cellAt(lat,lng);
   if(hit){selectCode(hit.properties.code);return}
-  const near=nearest(lat,lng);
-  showCard(`<h2>Nearest area codes</h2><div class="note">${lat.toFixed(2)}°, ${lng.toFixed(2)}° — tap one to fly there</div>`+
-    near.map(({c,d})=>`<button class="near" data-code="${c.code}"><span><b>${c.code}</b> · ${esc(c.note||c.city||'')}</span><span>${esc(c.region||c.country||'')}</span></button>`).join(''));
-  document.querySelectorAll('#card .near').forEach(b=>b.onclick=()=>selectCode(b.dataset.code));
+  // v1.6.0: non-NANP land shows its country + calling code (Africa,
+  // Russia, South America...); open ocean just dismisses the card.
+  // The old "nearest area codes" card for a tap on Nigeria was wrong.
+  const name=countryAt(lat,lng);
+  if(name){showCountry(name);return}
+  $('#card').style.display='none';selected=null;drawRings();refreshPolygons();
+}
+// Desktop hover tooltip (v1.6.0): mouse over a shaded region or any
+// country shows what it is; click still pins the full card.
+function hoverTip(e){
+  const tip=$('#tip');
+  if(e.pointerType!=='mouse'||e.buttons!==0||!globe.toGlobeCoords){
+    tip.style.display='none';hoverKey='';return}
+  if(hoverRaf)return;
+  const x=e.clientX,y=e.clientY;
+  hoverRaf=requestAnimationFrame(()=>{hoverRaf=null;
+    const g=globe.toGlobeCoords(x,y);
+    if(!g){tip.style.display='none';hoverKey='';return}
+    const hit=cellAt(g.lat,g.lng);
+    let key='',html='';
+    if(hit){const c=byCode[hit.properties.code];
+      key='c'+hit.properties.code;
+      html='<b>'+esc(hit.properties.codes.join(' / '))+'</b><div class="sub2">'+
+        esc(c?whereText(c):'')+'</div>';
+    }else{
+      const name=countryAt(g.lat,g.lng);
+      if(name){key='n'+name;
+        html='<b>'+esc(name)+'</b><div class="sub2">Calling code +'+
+          esc(CALLING_CODES[name]||'?')+'</div>'}
+    }
+    if(!key){tip.style.display='none';hoverKey='';return}
+    if(key!==hoverKey){hoverKey=key;tip.innerHTML=html}
+    tip.style.display='block';
+    tip.style.left=Math.min(window.innerWidth-270,x+16)+'px';
+    tip.style.top=(y+18)+'px';
+  });
 }
 function drawRings(){
   if(!globe)return;
@@ -213,6 +289,7 @@ function buildCells(){
       properties:{kind:'cell',code:c.code,codes:[c.code],src:'approx'},
       geometry:{type:'Polygon',coordinates:[poly]}});
   }
+  for(const f of cells)f._bb=geomBBox(f.geometry);
 }
 // v1.3.0: flat shades, no satellite basemap underneath (Andrew Dec 23:
 // imagery made the regions hard to see and the map busy). Fill alphas
@@ -233,7 +310,7 @@ function withAlpha(rgba,k){const a=rgba.slice(5,-1).split(',');a[3]=(parseFloat(
 function capColor(f){const sel=selected&&f.properties.codes.includes(selected.code);
   return sel?'rgba(245,158,11,.90)'
     :CELL_COLORS[parseInt(f.properties.code,10)%CELL_COLORS.length]}
-function strokeColor(){return 'rgba(224,242,254,0.55)'}
+function strokeColor(){return 'rgba(224,242,254,0.28)'}
 function sideColor(){return 'rgba(34,211,238,0)'}
 function refreshPolygons(){
   if(!globe)return;
@@ -246,7 +323,7 @@ function refreshPolygons(){
     // territories (Saskatchewan, northern Nevada) can't chord-dip
     // below the land and vanish while panning.
     globe.polygonsData(cells)
-      .polygonAltitude(.010).polygonCapCurvatureResolution(2)
+      .polygonAltitude(.002).polygonCapCurvatureResolution(2)
       .polygonsTransitionDuration(0)
       .polygonSideColor(sideColor).polygonStrokeColor(strokeColor)
       .onPolygonClick((f,ev,coords)=>{if(!genuineTap())return;
@@ -281,53 +358,72 @@ function declutter(items,minSep){
 function refreshLabels(force){
   if(!globe)return;
   const pov=globe.pointOfView(),alt=pov.altitude;
-  const tier=alt>1.35?0:alt>0.7?1:2;
+  // Hysteresis (v1.6.0): tier switches at different altitudes going
+  // down vs up, so hovering near a threshold can't flip the whole
+  // label set back and forth (Andrew: names appear/disappear randomly).
+  if(labelTier===null)labelTier=alt>1.35?0:alt>0.7?1:2;
+  else if(labelTier===0&&alt<1.22)labelTier=1;
+  else if(labelTier===1&&alt>1.5)labelTier=0;
+  else if(labelTier===1&&alt<0.6)labelTier=2;
+  else if(labelTier===2&&alt>0.82)labelTier=1;
+  const tier=labelTier;
   if(!force&&lastLabelView&&lastLabelView.tier===tier&&
-    angDist(pov.lat,pov.lng,lastLabelView.lat,lastLabelView.lng)<Math.max(1.5,alt*3))return;
+    angDist(pov.lat,pov.lng,lastLabelView.lat,lastLabelView.lng)<Math.max(1.2,alt*2.2))return;
   lastLabelView={tier,lat:pov.lat,lng:pov.lng};
+  const radius=tier===0?70:alt>1.0?46:alt>0.7?32:alt>.45?15:11;
   let labels=[];
+  // Country names at EVERY tier (v1.6.0): zooming into Africa/Russia/
+  // South America used to drop all names because tiers 1-2 only knew
+  // NA states + codes. NA country names retire once states/codes show.
+  const maxRank=alt>2.0?2:alt>1.2?3:4;
+  const countryLabels=countries
+    .filter(c=>c.rank<=maxRank&&(tier===0||!['United States','Canada','Mexico'].includes(c.name)))
+    .map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:tier===0?.55:.48,
+      color:'rgba(255,255,255,.85)',prio:100-c.rank*10,
+      d:angDist(pov.lat,pov.lng,c.lat,c.lng)}))
+    .filter(l=>l.d<radius);
   if(tier===0){
-    labels=countries.filter(c=>c.rank<=(alt>2.0?2:3))
-      .map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.48,color:'rgba(255,255,255,.82)',
-        d:angDist(pov.lat,pov.lng,c.lat,c.lng)}))
-      .sort((a,b)=>a.d-b.d);
-    labels=declutter(labels,9);
+    labels=declutter(countryLabels.sort((a,b)=>b.prio-a.prio),9);
   }else{
-    const radius=alt>1.0?46:alt>0.7?32:alt>.45?15:11;
-    // Code labels: per-region size gate (v1.5.0). A code shows only when
-    // its territory is big enough on screen to read -- region degrees
-    // vs camera altitude -- so big western territories label early and
-    // cramped eastern codes fade in only as you zoom to them. Shown
-    // codes are larger/clearer than the old fixed tier size.
+    // Code labels: per-region size gate with a fade band -- alpha ramps
+    // in as region/alt goes 2.9 -> 3.8 instead of popping at a cliff.
     const areas=labelGroups
-      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.58,color:'#cffafe',code:g.codes[0],
-        region:Math.max(...g.codes.map(c=>regionSize[c]||0)),
-        d:angDist(pov.lat,pov.lng,g.lat,g.lng)}))
-      .filter(l=>l.d<radius&&(l.region/alt>=2.9||
-        (selected&&l.text.split('/').includes(selected.code))))
-      .sort((a,b)=>a.d-b.d);
+      .map(g=>{const region=Math.max(...g.codes.map(c=>regionSize[c]||0));
+        const ratio=region/alt;
+        const sel=selected&&g.codes.includes(selected.code);
+        const a=sel?1:Math.min(1,Math.max(0,(ratio-2.9)/0.9));
+        return{text:g.text,lat:g.lat,lng:g.lng,size:.62,code:g.codes[0],
+          region,prio:region,alpha:a,
+          color:'rgba(207,250,254,'+(0.25+0.75*a).toFixed(2)+')',
+          d:angDist(pov.lat,pov.lng,g.lat,g.lng)}})
+      .filter(l=>l.d<radius&&l.alpha>0)
+      .sort((a,b)=>b.prio-a.prio);
+    // Stable priority (region size), NOT distance-to-center: the kept
+    // set no longer reshuffles as you pan (the random pop source).
     labels=declutter(areas,Math.max(2.4,alt*4.2));
     if(boundaries){
-      const stSize=tier===1?(alt>1.15?.34:.42):.34;
+      const stSize=tier===1?(alt>1.15?.40:.46):.40;
+      const stAlpha=tier===1?0.8:0.5;
       const states=boundaries.features
         .map(f=>({text:f.properties.name,lat:f.properties.lat,lng:f.properties.lng,
-          size:stSize,color:tier===1?'rgba(255,255,255,.72)':'rgba(255,255,255,.45)',
+          size:stSize,prio:50,color:'rgba(255,255,255,'+stAlpha+')',
           d:angDist(pov.lat,pov.lng,f.properties.lat,f.properties.lng)}))
-        .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
+        .filter(l=>l.d<radius).sort((a,b)=>a.text<b.text?-1:1);
       for(const st of declutter(states,tier===1?(alt>1.0?9:6.5):10))
         if(labels.every(k=>angDist(st.lat,st.lng,k.lat,k.lng)>=
           (tier===1?3.2:3.0)))labels.push(st);
     }
+    for(const cl of declutter(countryLabels.sort((a,b)=>b.prio-a.prio),9))
+      if(labels.every(k=>angDist(cl.lat,cl.lng,k.lat,k.lng)>=4))labels.push(cl);
   }
-  labels=labels.slice(0,tier===1?30:42);
-  const sig=tier+':'+(selected?selected.code:'')+':'+labels.map(l=>l.text).join('|');
+  labels=labels.slice(0,tier===1?34:46);
+  const sig=tier+':'+(selected?selected.code:'')+':'+labels.map(l=>l.text+'@'+l.color).join('|');
   if(sig===labelSig)return;labelSig=sig;
-  // Reuse label objects so unchanged labels keep their sprites.
   labels=labels.map(l=>{const k=l.text+'|'+l.size+'|'+l.color;
     return labelCache[k]||(labelCache[k]=l)});
   globe.labelsData(labels).labelText('text').labelSize(d=>d.size*zoomK)
     .labelDotRadius(()=>0).labelColor(d=>d.color)
-    .labelResolution(3).labelAltitude(.02).labelsTransitionDuration(0)
+    .labelResolution(3).labelAltitude(.006).labelsTransitionDuration(0)
     .onLabelClick(d=>{if(d.code&&genuineTap())selectCode(d.code)});
 }
 function scheduleLabels(){if(labelTimer)return;labelTimer=setTimeout(()=>{labelTimer=null;refreshLabels()},140)}
@@ -370,9 +466,9 @@ $('#q').addEventListener('input',e=>suggestions(e.target.value));
 $('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch();e.target.blur()}});
 
 function landCanvas(){
-  const W=2048,H=1024,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const W=4096,H=2048,cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const ctx=cv.getContext('2d');ctx.fillStyle='#18324d';ctx.fillRect(0,0,W,H);
-  ctx.fillStyle='#38597a';ctx.strokeStyle='rgba(190,220,245,0.55)';ctx.lineWidth=1;
+  ctx.fillStyle='#38597a';
   const X=lng=>(lng+180)/360*W,Y=lat=>(90-lat)/180*H;
   for(const f of (worldLand?worldLand.features:[])){
     const g=f.geometry,polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
@@ -382,7 +478,7 @@ function landCanvas(){
           if(i===0||Math.abs(lng-prev)>180)ctx.moveTo(X(lng),Y(lat));
           else ctx.lineTo(X(lng),Y(lat));prev=lng});
         ctx.closePath()}
-      ctx.fill('evenodd');ctx.stroke()}}
+      ctx.fill('evenodd')}}
   return cv}
 function drawBoundaries(){
   const paths=[];
@@ -396,8 +492,8 @@ function drawBoundaries(){
   // angular degrees, so 1 meant a fat tube; default is a 1px line.
   globe.pathsData(paths).pathPoints('points')
     .pathPointLat('lat').pathPointLng('lng')
-    .pathColor(()=> 'rgba(255,255,255,0.85)')
-    .pathPointAlt(.016).pathResolution(2).pathTransitionDuration(0)}
+    .pathColor(()=> 'rgba(255,255,255,0.45)')
+    .pathPointAlt(.0035).pathResolution(2).pathTransitionDuration(0)}
 // v1.5.0: globe fills the whole window. globe.gl sizes its canvas once
 // at creation, so maximizing left the sphere chopped at the edges with
 // a dead band below (Andrew Dec 27). Track every resize source and
@@ -439,7 +535,7 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.5.0';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.6.0';
   progress(68,'Building Earth…');
   // v1.3.0: flat solid basemap -- no satellite (Blue Marble) texture, no
   // topology bump, no starfield. A plain slate sphere on a solid dark
@@ -450,16 +546,33 @@ async function init(){try{
     .showAtmosphere(true).atmosphereColor('#38bdf8').atmosphereAltitude(.05)
     .onGlobeClick(({lat,lng})=>{if(genuineTap())tapGlobe(lat,lng)});
   if(window.THREE){const tex=new THREE.CanvasTexture(landCanvas());
-    tex.anisotropy=4;
+    tex.anisotropy=8;if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;
     globe.globeMaterial(new THREE.MeshPhongMaterial(
       {map:tex,color:0xffffff,shininess:0}))}
-  buildCells();refreshPolygons();drawBoundaries();
+  buildCells();buildLand();refreshPolygons();drawBoundaries();
   const cvs=globe.renderer().domElement;
   cvs.addEventListener('pointerdown',e=>{downPos=[e.clientX,e.clientY];
     if(!e.isPrimary)multiTouch=true});
-  cvs.addEventListener('pointermove',e=>{if(downPos&&
-    Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9)
-    suppressUntil=Date.now()+900});
+  cvs.addEventListener('pointermove',e=>{
+    // Phantom spin guard (v1.6.0, Andrew: globe moved with mouse not
+    // held): if the pointerup happened outside the window/iframe,
+    // OrbitControls stays in ROTATE state and plain mousemove spins
+    // the globe. Buttons==0 means not held -- end any stuck drag.
+    if(e.pointerType==='mouse'&&e.buttons===0&&downPos){
+      downPos=null;multiTouch=false;
+      cvs.dispatchEvent(new PointerEvent('pointerup',
+        {pointerId:e.pointerId,clientX:e.clientX,clientY:e.clientY,bubbles:true}));
+    }
+    if(downPos&&Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9)
+      suppressUntil=Date.now()+900;
+    hoverTip(e);
+  });
+  cvs.addEventListener('pointerleave',()=>{$('#tip').style.display='none';hoverKey=''});
+  window.addEventListener('blur',()=>{
+    if(downPos){downPos=null;
+      cvs.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))}
+    $('#tip').style.display='none';hoverKey='';
+  });
   const endPointer=e=>{if(multiTouch||(downPos&&
       Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1])>9))
       suppressUntil=Date.now()+900;

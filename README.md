@@ -18,7 +18,9 @@ if I'm like yo this scam call center dashboard # where is it?"*
   ~45k points / 0.8 MB gzipped by `tools/build_code_boundaries.py`):
   335 codes have their own polygon, 118 overlay codes share their
   parent territory, 721 (Sint Maarten) keeps a labeled approximation.
-- Tap anywhere for the nearest area codes; tap a region or label for details.
+- Tap a shaded region for its area code; tap any other country for its
+  name + ITU calling code (+7 Russia, +234 Nigeria, ...); ocean tap
+  dismisses. Desktop hover shows a tooltip for regions/countries.
 - Land always drawn: bundled Natural Earth (public domain) world land
   painted as a canvas texture on the sphere itself, state/province
   outlines as paths, and only the area-code cells as polygon meshes
@@ -28,6 +30,17 @@ if I'm like yo this scam call center dashboard # where is it?"*
   curvature, transitions are off, label sprites are cached/quantized,
   and pinch is dolly-rotate with the orbit target locked at center so
   panning can't drift off to Greenland.
+- Round 2 (v1.6.0, Dec 27, 2026): coastline alignment (raised cell/
+  boundary/label layers lowered to near-surface so fills, outlines and
+  the land texture register at the limb; land texture 4096px, no white
+  coast stroke); labels stop popping (tier hysteresis, stable
+  region-size declutter priority instead of distance-to-center, code
+  labels fade in over a band, larger minimum sizes); country names at
+  every zoom tier, not just far out; every landmass named at runtime
+  (label-point-in-polygon match) with calling codes for all 232
+  countries/territories; desktop hover tooltip; usage hints removed;
+  phantom-spin guard (missed pointerup outside the window no longer
+  leaves OrbitControls rotating under a bare mousemove).
 - App-ification (v1.5.0, Dec 27, 2026): no in-app name header (the
   Aero window/phone already names it); search is a large visible
   top-center pill on desktop (top bar on phone) with descriptive
