@@ -83,7 +83,7 @@ check("fetches code boundaries", "/data/code-boundaries.json" in html)
 # v1.2.0: embedded header fits hub Awake/X line; no phantom selection on
 # swipe/pinch release; 721 fallback winding fixed (amber wash); regions
 # fade in; centroid dots removed; tap hits shaded polygon
-check("embedded bar reserves pill space", "calc(100vw - 248px)" in html)
+check("no in-app name header", "<h1>" not in html and "☎️ Area Code Finder</h1>" not in html)
 check("tap guard", "function genuineTap" in html and "suppressUntil" in html)
 check("fallback winding clockwise", "const a=-i/24*2*Math.PI" in html)
 check("no cell fade rebuilds", "updateCellFade" not in html and "cellBucket" not in html)
@@ -106,18 +106,35 @@ _alphas=[float(a) for a in re.findall(
 check("region shades strong (alpha>=.58)", len(_alphas)==5
       and all(a>=0.58 for a in _alphas))
 check("selected region strong", "rgba(245,158,11,.90)" in html)
-check("version 1.4.1 in UI + VERSION",
-      "v1.4.1" in html
-      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.4.1")
-check("search placeholder just Code", 'placeholder="Code"' in html
-      and "Paste a number" not in html and "Number, code, city" not in html)
-check("search pill matches Awake/X dark pills",
-      "background:#111c;color:#fff" in html
-      and "body.embedded #q{min-height:52px" in html)
-check("no blue text/outline on Code pill",
-      "-webkit-text-fill-color:#fff" in html
-      and "#q:focus{outline:none;border:0;box-shadow:none}" in html
-      and "border-left:4px solid #22d3ee" not in html)
+check("version 1.5.0 in UI + VERSION",
+      "v1.5.0" in html
+      and open(os.path.join(BASE, "VERSION")).read().strip()=="1.5.0")
+# v1.5.0 app-ification (Andrew Dec 27): visible large search, desktop
+# top-center, auto light/dark chrome, globe fills window on resize,
+# smaller decluttered state labels, per-region code-label gating.
+check("search placeholder descriptive",
+      'placeholder="Search code, number, city or state"' in html)
+check("search pill visible + large",
+      "min-height:56px" in html and "background:var(--search)" in html
+      and "border:1.5px solid var(--border)" in html
+      and "background:#111c" not in html)
+check("desktop search top-center + card docked",
+      "@media(min-width:900px)" in html and "translateX(-50%)" in html
+      and "width:min(620px" in html)
+check("auto light/dark chrome",
+      "prefers-color-scheme:light" in html and "--search:" in html)
+check("globe resize fills window",
+      "function resizeGlobe" in html
+      and "globe.width(window.innerWidth).height(window.innerHeight)" in html
+      and "addEventListener('resize',scheduleResize)" in html
+      and "visualViewport" in html and "ResizeObserver" in html
+      and "height:100dvh" in html)
+check("initial altitude fits aspect", "function fitAltitude" in html)
+check("state labels smaller zoomed out",
+      "alt>1.15?.34:.42" in html and "size:.72" not in html)
+check("code labels per-region size gate",
+      "function geomSizeDeg" in html and "regionSize" in html
+      and "l.region/alt>=2.9" in html and "size:.58" in html)
 # v1.3.1: land always drawn (Andrew Dec 23: provinces faded/vanished
 # panning, labels floated on bare sphere, flashing above Maine).
 # One stable polygon set, world land bundled, cell alpha quantized,

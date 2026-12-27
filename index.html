@@ -3,24 +3,19 @@
 <title>Area Code Finder</title><meta name="theme-color" content="#050b16">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon.svg">
 <style>
-:root{--panel:rgba(4,17,34,.88);--panel2:rgba(5,18,35,.85);--text:#eef6ff;--muted:#7dd3fc;--border:rgba(56,189,248,.55);--accent:#0891b2;--chip:rgba(255,255,255,.09)}
-@media(prefers-color-scheme:light){:root{--panel:rgba(255,255,255,.92);--panel2:rgba(255,255,255,.88);--text:#0b2239;--muted:#0369a1;--border:rgba(2,132,199,.5);--accent:#0284c7;--chip:rgba(2,132,199,.12)}}
-*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050b16;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-#globe{position:fixed;inset:0}#globe canvas{touch-action:none!important;display:block}
-.bar{position:fixed;left:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:min(430px,calc(100vw - 110px));background:var(--panel);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:6px 12px 8px;backdrop-filter:blur(10px)}
-h1{font-size:18px;margin:0;white-space:nowrap}.sub{font-size:11.5px;font-weight:700;color:var(--muted);margin-top:1px}
-#searchwrap{margin-top:7px;position:relative}
-#q{width:100%;font-size:16px;font-weight:600;padding:10px 16px;border-radius:999px;border:0;background:#111c;color:#fff;-webkit-text-fill-color:#fff;caret-color:#fff;outline:none;box-shadow:none;-webkit-appearance:none;appearance:none}
-#q:focus{outline:none;border:0;box-shadow:none}
-#q::placeholder{color:rgba(255,255,255,.75);-webkit-text-fill-color:rgba(255,255,255,.75);opacity:1}
-#suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:none;max-height:46vh;overflow-y:auto}
+:root{--bg:#050b16;--panel:rgba(4,17,34,.9);--panel2:rgba(5,18,35,.88);--search:rgba(8,28,52,.94);--text:#eef6ff;--muted:#7dd3fc;--border:rgba(56,189,248,.65);--accent:#22d3ee;--chip:rgba(255,255,255,.09);--shadow:0 12px 34px rgba(0,0,0,.45)}
+@media(prefers-color-scheme:light){:root{--bg:#dbeafe;--panel:rgba(255,255,255,.94);--panel2:rgba(255,255,255,.9);--search:rgba(255,255,255,.97);--text:#0b2239;--muted:#0369a1;--border:rgba(2,132,199,.55);--accent:#0284c7;--chip:rgba(2,132,199,.12);--shadow:0 12px 34px rgba(11,34,57,.28)}}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+#globe{position:fixed;inset:0;width:100vw;height:100dvh}#globe canvas{touch-action:none!important;display:block;width:100%!important;height:100%!important}
+.bar{position:fixed;left:12px;top:calc(10px + env(safe-area-inset-top));z-index:6;width:calc(100vw - 88px);max-width:620px}
+.sub{display:inline-block;font-size:11.5px;font-weight:700;color:var(--muted);margin-top:7px;background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:4px 11px;backdrop-filter:blur(10px);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#searchwrap{position:relative}#searchwrap:before{content:'🔍';position:absolute;left:17px;top:50%;transform:translateY(-50%);font-size:16px;z-index:2;pointer-events:none}
+#q{width:100%;min-height:56px;font-size:17px;font-weight:600;padding:14px 20px 14px 48px;border-radius:999px;border:1.5px solid var(--border);background:var(--search);color:var(--text);-webkit-text-fill-color:var(--text);caret-color:var(--accent);outline:none;box-shadow:var(--shadow);backdrop-filter:blur(12px);-webkit-appearance:none;appearance:none}
+#q:focus{outline:3px solid var(--accent);outline-offset:2px;border-color:var(--accent)}
+#q::placeholder{color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:.9}
+#suggest{position:absolute;left:0;right:0;top:calc(100% + 8px);background:var(--panel);border:1px solid var(--border);border-radius:16px;overflow:hidden;display:none;max-height:46vh;overflow-y:auto;box-shadow:var(--shadow);backdrop-filter:blur(12px)}
 #suggest button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--chip);color:var(--text);padding:10px 12px;font-size:14px}
 #suggest button b{font-size:15px}#suggest .where{color:var(--muted);text-align:right}
-body.embedded .bar{width:min(430px,calc(100vw - 248px));top:calc(10px + env(safe-area-inset-top));padding:0;background:transparent;border:0;backdrop-filter:none}
-body.embedded h1,body.embedded .sub{display:none}
-body.embedded #searchwrap{margin-top:0}
-body.embedded #q{min-height:52px;padding:10px 16px}
-body.embedded #suggest{width:min(78vw,360px)}
 #close{position:fixed;right:10px;top:calc(6px + env(safe-area-inset-top));z-index:6;width:38px;height:38px;border-radius:999px;border:1px solid var(--border);background:var(--panel);color:var(--text);font-size:17px;display:none}
 body:not(.embedded) #close{display:block}
 #hint{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:var(--panel2);border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:600;white-space:nowrap;max-width:calc(100vw - 20px);overflow:hidden;text-overflow:ellipsis;backdrop-filter:blur(10px)}
@@ -32,26 +27,30 @@ body:not(.embedded) #close{display:block}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
 .chip{border:1px solid var(--border);background:var(--chip);color:var(--text);border-radius:999px;padding:6px 11px;font-weight:800;font-size:13px}
 .near{display:flex;justify-content:space-between;width:100%;background:var(--chip);border:0;color:var(--text);border-radius:12px;padding:9px 12px;margin-top:6px;font-size:14px;text-align:left}
-#loading{position:fixed;inset:0;z-index:10;background:#050b16;color:#eef6ff;display:grid;place-items:center;text-align:center;transition:opacity .35s ease}
+#loading{position:fixed;inset:0;z-index:10;background:var(--bg);color:var(--text);display:grid;place-items:center;text-align:center;transition:opacity .35s ease}
 #loading.done{opacity:0;pointer-events:none}
 #loading .pct{font-size:56px;font-weight:900}
 #loadtrack{width:min(300px,76vw);height:10px;border-radius:999px;background:rgba(125,211,252,.25);overflow:hidden;margin:14px auto 10px}
 #loadfill{height:100%;width:0%;border-radius:999px;background:#22d3ee}
+@media(min-width:900px){
+.bar{left:50%;transform:translateX(-50%);width:min(620px,calc(100vw - 180px));top:calc(16px + env(safe-area-inset-top));text-align:center}
+#card{left:auto;right:24px;bottom:24px;width:390px;margin:0}
+#hint{left:24px;transform:none;bottom:24px}
+}
 </style></head><body>
 <div id="globe"></div>
-<div class="bar"><h1>☎️ Area Code Finder</h1><div class="sub" id="status">Loading area codes…</div>
-<div id="searchwrap"><input id="q" type="search" inputmode="search" autocomplete="off"
- placeholder="Code">
-<div id="suggest"></div></div></div>
+<div class="bar"><div id="searchwrap"><input id="q" type="search" inputmode="search" autocomplete="off"
+ placeholder="Search code, number, city or state" aria-label="Search area code, phone number, city or state">
+<div id="suggest"></div></div><div class="sub" id="status">Loading area codes…</div></div>
 <button id="close" title="Back to Service Launcher" aria-label="Close">✕</button>
 <div id="card"></div>
 <div id="hint">Drag to spin · pinch to zoom · tap anywhere</div>
 <div id="loading"><div><div style="font-size:52px">☎️</div><div class="pct" id="pct">0%</div><div id="loadtrack"><div id="loadfill"></div></div><div id="stage">Loading globe…</div></div></div>
 <script>
 const $=s=>document.querySelector(s), embedded=window.parent!==window;
-if(embedded){document.body.classList.add('embedded');document.querySelector('#q').placeholder='Code'}
+if(embedded)document.body.classList.add('embedded');
 $('#close').onclick=()=>{location.href=location.protocol+'//'+location.hostname+':8462/'};
-let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,polysSet=false,cells=[],zoomK=1,zoomBucket=null,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false,labelCache={},lastLabelView=null;
+let globe,codes=[],byCode={},countries=[],boundaries=null,labelGroups=[],selected=null,labelTimer=null,labelSig='',worldLand=null,cellK=1,polysSet=false,cells=[],zoomK=1,zoomBucket=null,zoomRaf=null,codeBounds=null,regionSrc={},downPos=null,suppressUntil=0,multiTouch=false,labelCache={},lastLabelView=null,regionSize={},resizeRaf=null;
 
 // Country calling codes beyond NANP (+1): longest-prefix match, fly to country.
 const CALLING=[["44","United Kingdom"],["353","Ireland"],["33","France"],["49","Germany"],["34","Spain"],["39","Italy"],["31","Netherlands"],["32","Belgium"],["41","Switzerland"],["43","Austria"],["46","Sweden"],["47","Norway"],["45","Denmark"],["358","Finland"],["48","Poland"],["380","Ukraine"],["30","Greece"],["351","Portugal"],["420","Czechia"],["36","Hungary"],["40","Romania"],["385","Croatia"],["90","Turkey"],["7","Russia"],["20","Egypt"],["27","South Africa"],["234","Nigeria"],["254","Kenya"],["212","Morocco"],["213","Algeria"],["966","Saudi Arabia"],["971","United Arab Emirates"],["972","Israel"],["91","India"],["92","Pakistan"],["880","Bangladesh"],["94","Sri Lanka"],["977","Nepal"],["86","China"],["81","Japan"],["82","South Korea"],["886","Taiwan"],["852","Hong Kong"],["65","Singapore"],["60","Malaysia"],["62","Indonesia"],["63","Philippines"],["66","Thailand"],["84","Vietnam"],["61","Australia"],["64","New Zealand"],["52","Mexico"],["55","Brazil"],["54","Argentina"],["56","Chile"],["57","Colombia"],["51","Peru"],["58","Venezuela"],["593","Ecuador"],["598","Uruguay"],["595","Paraguay"],["591","Bolivia"],["507","Panama"],["506","Costa Rica"],["502","Guatemala"],["53","Cuba"],["509","Haiti"]];
@@ -165,12 +164,24 @@ function drawRings(){
 // feature; 721 (Sint Maarten) has neither, so it keeps the Voronoi
 // approximation and the card labels it approximate. One feature per
 // territory so overlay duplicates never stack translucent polygons.
+// Apparent region size in degrees (bbox diagonal, longitude shrunk by
+// cos(lat)). v1.5.0: code labels gate on THIS, not global zoom alone --
+// a huge Nevada territory can label from far out while cramped eastern
+// codes wait until their region is actually big enough to read.
+function geomSizeDeg(g){
+  let x0=180,x1=-180,y0=90,y1=-90;
+  const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  for(const poly of polys)for(const ring of poly)for(const [lng,lat] of ring){
+    if(lng<x0)x0=lng;if(lng>x1)x1=lng;if(lat<y0)y0=lat;if(lat>y1)y1=lat}
+  const w=(x1-x0)*Math.cos((y0+y1)/2*Math.PI/180),h=y1-y0;
+  return Math.hypot(w,h)}
 function buildCells(){
   cells=codeBounds?codeBounds.features:[];
-  regionSrc={};
+  regionSrc={};regionSize={};
   for(const f of cells)for(const code of f.properties.codes)
     regionSrc[code]={src:code===f.properties.code?'real':'overlay',
       shared:f.properties.code};
+  for(const f of cells){const sz=Math.min(12,geomSizeDeg(f.geometry));for(const code of f.properties.codes)regionSize[code]=sz}
   const covered=new Set(Object.keys(regionSrc));
   const pts=codes.filter(c=>c.lat!=null);
   for(const c of pts){
@@ -197,7 +208,7 @@ function buildCells(){
     }
     if(poly.length<3)continue;
     poly.push(poly[0]);
-    regionSrc[c.code]={src:'approx'};
+    regionSrc[c.code]={src:'approx'};regionSize[c.code]=10;
     cells.push({type:'Feature',
       properties:{kind:'cell',code:c.code,codes:[c.code],src:'approx'},
       geometry:{type:'Polygon',coordinates:[poly]}});
@@ -248,7 +259,7 @@ function refreshPolygons(){
 function applyZoomScale(){
   if(!globe)return;
   const alt=globe.pointOfView().altitude;
-  zoomK=Math.min(1.7,Math.max(.22,alt))/.7;
+  zoomK=Math.min(1.3,Math.max(.22,alt))/.8;
   // Quantized: resetting the labelSize accessor every animation frame
   // rebuilt every label sprite (flashing + jank while pinching).
   const bucket=Math.round(zoomK*20);
@@ -270,51 +281,53 @@ function declutter(items,minSep){
 function refreshLabels(force){
   if(!globe)return;
   const pov=globe.pointOfView(),alt=pov.altitude;
-  const tier=alt>1.55?0:alt>0.7?1:2;
+  const tier=alt>1.35?0:alt>0.7?1:2;
   if(!force&&lastLabelView&&lastLabelView.tier===tier&&
     angDist(pov.lat,pov.lng,lastLabelView.lat,lastLabelView.lng)<Math.max(1.5,alt*3))return;
   lastLabelView={tier,lat:pov.lat,lng:pov.lng};
   let labels=[];
-  if(alt>1.55){
-    labels=countries.filter(c=>c.rank<=(alt>2.2?2:3))
-      .map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.62,color:'rgba(255,255,255,.9)',
+  if(tier===0){
+    labels=countries.filter(c=>c.rank<=(alt>2.0?2:3))
+      .map(c=>({text:c.name,lat:c.lat,lng:c.lng,size:.48,color:'rgba(255,255,255,.82)',
         d:angDist(pov.lat,pov.lng,c.lat,c.lng)}))
       .sort((a,b)=>a.d-b.d);
-    labels=declutter(labels,7);
-  }else if(alt>0.7){
-    const radius=alt>1.0?46:32;
-    if(boundaries)labels=boundaries.features
-      .map(f=>({text:f.properties.name,lat:f.properties.lat,lng:f.properties.lng,
-        size:.72,color:'rgba(255,255,255,.88)',
-        d:angDist(pov.lat,pov.lng,f.properties.lat,f.properties.lng)}))
-      .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
-    labels=declutter(labels,alt>1.0?6:4.5);
+    labels=declutter(labels,9);
   }else{
-    const radius=alt>.45?15:11;
+    const radius=alt>1.0?46:alt>0.7?32:alt>.45?15:11;
+    // Code labels: per-region size gate (v1.5.0). A code shows only when
+    // its territory is big enough on screen to read -- region degrees
+    // vs camera altitude -- so big western territories label early and
+    // cramped eastern codes fade in only as you zoom to them. Shown
+    // codes are larger/clearer than the old fixed tier size.
     const areas=labelGroups
-      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.5,color:'#a5f3fc',code:g.codes[0],
+      .map(g=>({text:g.text,lat:g.lat,lng:g.lng,size:.58,color:'#cffafe',code:g.codes[0],
+        region:Math.max(...g.codes.map(c=>regionSize[c]||0)),
         d:angDist(pov.lat,pov.lng,g.lat,g.lng)}))
-      .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
-    labels=declutter(areas,Math.max(1.6,alt*3.2));
+      .filter(l=>l.d<radius&&(l.region/alt>=2.9||
+        (selected&&l.text.split('/').includes(selected.code))))
+      .sort((a,b)=>a.d-b.d);
+    labels=declutter(areas,Math.max(2.4,alt*4.2));
     if(boundaries){
+      const stSize=tier===1?(alt>1.15?.34:.42):.34;
       const states=boundaries.features
         .map(f=>({text:f.properties.name,lat:f.properties.lat,lng:f.properties.lng,
-          size:.46,color:'rgba(255,255,255,.55)',
+          size:stSize,color:tier===1?'rgba(255,255,255,.72)':'rgba(255,255,255,.45)',
           d:angDist(pov.lat,pov.lng,f.properties.lat,f.properties.lng)}))
         .filter(l=>l.d<radius).sort((a,b)=>a.d-b.d);
-      for(const st of declutter(states,9))
-        if(labels.every(k=>angDist(st.lat,st.lng,k.lat,k.lng)>=2.6))labels.push(st);
+      for(const st of declutter(states,tier===1?(alt>1.0?9:6.5):10))
+        if(labels.every(k=>angDist(st.lat,st.lng,k.lat,k.lng)>=
+          (tier===1?3.2:3.0)))labels.push(st);
     }
   }
-  labels=labels.slice(0,42);
-  const sig=tier+':'+labels.map(l=>l.text).join('|');
+  labels=labels.slice(0,tier===1?30:42);
+  const sig=tier+':'+(selected?selected.code:'')+':'+labels.map(l=>l.text).join('|');
   if(sig===labelSig)return;labelSig=sig;
   // Reuse label objects so unchanged labels keep their sprites.
   labels=labels.map(l=>{const k=l.text+'|'+l.size+'|'+l.color;
     return labelCache[k]||(labelCache[k]=l)});
   globe.labelsData(labels).labelText('text').labelSize(d=>d.size*zoomK)
     .labelDotRadius(()=>0).labelColor(d=>d.color)
-    .labelResolution(2).labelAltitude(.02).labelsTransitionDuration(0)
+    .labelResolution(3).labelAltitude(.02).labelsTransitionDuration(0)
     .onLabelClick(d=>{if(d.code&&genuineTap())selectCode(d.code)});
 }
 function scheduleLabels(){if(labelTimer)return;labelTimer=setTimeout(()=>{labelTimer=null;refreshLabels()},140)}
@@ -385,6 +398,27 @@ function drawBoundaries(){
     .pathPointLat('lat').pathPointLng('lng')
     .pathColor(()=> 'rgba(255,255,255,0.85)')
     .pathPointAlt(.016).pathResolution(2).pathTransitionDuration(0)}
+// v1.5.0: globe fills the whole window. globe.gl sizes its canvas once
+// at creation, so maximizing left the sphere chopped at the edges with
+// a dead band below (Andrew Dec 27). Track every resize source and
+// re-size the renderer to the live viewport.
+function resizeGlobe(){
+  if(!globe)return;
+  globe.width(window.innerWidth).height(window.innerHeight);
+  globe.renderer().setPixelRatio(Math.min(1.25,window.devicePixelRatio||1));
+}
+function scheduleResize(){
+  if(resizeRaf)return;
+  resizeRaf=requestAnimationFrame(()=>{resizeRaf=null;resizeGlobe();refreshLabels(true)});
+}
+window.addEventListener('resize',scheduleResize);
+window.addEventListener('orientationchange',scheduleResize);
+if(window.visualViewport)visualViewport.addEventListener('resize',scheduleResize);
+if(window.ResizeObserver)new ResizeObserver(scheduleResize).observe(document.body);
+function fitAltitude(){
+  const a=window.innerWidth/Math.max(1,window.innerHeight);
+  return a<0.8?1.85:a<1.2?1.65:1.5;
+}
 async function init(){try{
   progress(12,'Loading globe renderer…');
   await load('https://unpkg.com/three@0.160.0/build/three.min.js');
@@ -405,7 +439,7 @@ async function init(){try{
     const k=c.lat.toFixed(1)+','+c.lng.toFixed(1);
     (groups[k]=groups[k]||{lat:c.lat,lng:c.lng,codes:[]}).codes.push(c.code)}
   labelGroups=Object.values(groups).map(g=>({...g,text:g.codes.join('/')}));
-  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.4.1';
+  $('#status').textContent=codes.filter(c=>c.lat!=null).length+' mapped area codes · real shaded regions · v1.5.0';
   progress(68,'Building Earth…');
   // v1.3.0: flat solid basemap -- no satellite (Blue Marble) texture, no
   // topology bump, no starfield. A plain slate sphere on a solid dark
@@ -447,7 +481,7 @@ async function init(){try{
     if(!zoomRaf)zoomRaf=requestAnimationFrame(()=>{zoomRaf=null;applyZoomScale()});
     scheduleLabels()});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){c.enabled=true;c.autoRotate=false}});
-  globe.pointOfView({lat:39,lng:-96,altitude:1.65},0);applyZoomScale();
+  resizeGlobe();globe.pointOfView({lat:39,lng:-96,altitude:fitAltitude()},0);applyZoomScale();
   progress(88,'Placing area codes…');refreshLabels(true);
   // Land, regions and labels all render under the loading overlay
   // first; only then reveal, so labels never appear before the land.
@@ -456,7 +490,7 @@ async function init(){try{
   progress(100,'Ready');
   if(embedded)parent.postMessage({type:'launcher-service-ready',service:'area-code-finder',ready:'globe'},'*');
   $('#loading').classList.add('done');
-  setTimeout(()=>{$('#loading').style.display='none'},400);
+  setTimeout(()=>{$('#loading').style.display='none';resizeGlobe()},400);
 }catch(e){$('#stage').textContent='Could not load: '+e.message+' — check connection and reload.'}}
 init();
 </script></body></html>

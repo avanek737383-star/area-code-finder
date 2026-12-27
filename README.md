@@ -28,6 +28,19 @@ if I'm like yo this scam call center dashboard # where is it?"*
   curvature, transitions are off, label sprites are cached/quantized,
   and pinch is dolly-rotate with the orbit target locked at center so
   panning can't drift off to Greenland.
+- App-ification (v1.5.0, Dec 27, 2026): no in-app name header (the
+  Aero window/phone already names it); search is a large visible
+  top-center pill on desktop (top bar on phone) with descriptive
+  placeholder, results card docks bottom-right on desktop; UI chrome
+  follows auto light/dark. Globe canvas now tracks window resize /
+  maximize / orientation and fills the whole window (initial altitude
+  fits aspect ratio) instead of staying chopped at its launch size
+  with a dead band below. State/province labels are smaller and
+  decluttered when zoomed out, and area-code labels gate per-region:
+  a code appears only when its territory is big enough on screen to
+  read (region size vs camera altitude), so big western territories
+  label early, cramped eastern codes fade in as you zoom to them,
+  and shown codes are larger/clearer. Selected code always labels.
 - Load-crash fix (v1.4.1, Dec 24, 2026): Andrew came back in and the
   globe stuck at 68% ("Building Earth...") because the boundary-path
   chain called two globe.gl methods that don't exist. Corrected to
